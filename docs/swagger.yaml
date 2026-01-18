@@ -79,6 +79,16 @@ definitions:
         type: string
       meta: {}
     type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_SettingResponse
+  : properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.SettingResponse'
+        type: array
+      message:
+        type: string
+      meta: {}
+    type: object
   ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentGroupResponse
   : properties:
       data:
@@ -151,6 +161,14 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerResponse'
+      message:
+        type: string
+      meta: {}
+    type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_SettingResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.SettingResponse'
       message:
         type: string
       meta: {}
@@ -580,6 +598,27 @@ definitions:
         type: string
       yellows:
         type: integer
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.SettingRequest:
+    properties:
+      key:
+        example: app
+        type: string
+      metadata:
+        example: '{}'
+        type: string
+    required:
+    - key
+    - metadata
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.SettingResponse:
+    properties:
+      id:
+        type: integer
+      key:
+        type: string
+      metadata:
+        type: string
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.StandingsEntry:
     properties:
@@ -1250,6 +1289,57 @@ paths:
       summary: Register a new user
       tags:
       - auth
+  /settings:
+    get:
+      description: Get a list of all system and provider configurations (Admin only)
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_SettingResponse'
+      security:
+      - Bearer: []
+      summary: Get all system settings
+      tags:
+      - settings
+    post:
+      consumes:
+      - application/json
+      description: Create or update a system configuration (Admin only)
+      parameters:
+      - description: Setting data
+        in: body
+        name: setting
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.SettingRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_SettingResponse'
+      security:
+      - Bearer: []
+      summary: Create or update a setting
+      tags:
+      - settings
+  /settings/app:
+    get:
+      description: Get branding, logo and currency settings
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_SettingResponse'
+      summary: Get public application configuration
+      tags:
+      - settings
   /teams:
     post:
       consumes:

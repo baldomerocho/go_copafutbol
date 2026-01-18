@@ -338,3 +338,26 @@ func ToLineupResponse(lineup models.MatchLineup) dtos.LineupResponse {
 		Position: lineup.Position,
 	}
 }
+
+func ToSettingModel(req dtos.SettingRequest) models.Setting {
+	return models.Setting{
+		Key:      req.Key,
+		Metadata: req.Metadata,
+	}
+}
+
+func ToSettingResponse(setting models.Setting) dtos.SettingResponse {
+	return dtos.SettingResponse{
+		ID:       setting.ID,
+		Key:      setting.Key,
+		Metadata: setting.Metadata,
+	}
+}
+
+func ToSettingResponseList(settings []models.Setting) []dtos.SettingResponse {
+	var response []dtos.SettingResponse
+	for _, s := range settings {
+		response = append(response, ToSettingResponse(s))
+	}
+	return response
+}

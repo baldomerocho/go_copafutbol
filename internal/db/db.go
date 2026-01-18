@@ -40,6 +40,7 @@ func InitDB() {
 		&models.Field{},
 		&models.Suspension{},
 		&models.NotificationLog{},
+		&models.Setting{},
 	)
 	if err != nil {
 		log.Fatalf("Failed to migrate database: %v", err)

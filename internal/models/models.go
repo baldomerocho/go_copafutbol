@@ -226,3 +226,9 @@ type NotificationLog struct {
 	Status   string `json:"status" example:"sent"`     // sent, failed
 	Metadata string `gorm:"type:text" json:"metadata"` // JSON for additional info
 }
+
+type Setting struct {
+	gorm.Model
+	Key      string `gorm:"uniqueIndex;not null" json:"key" example:"app"`
+	Metadata string `gorm:"type:text" json:"metadata"` // JSON string
+}

@@ -20,6 +20,7 @@ func RegisterRoutes(e *echo.Echo) {
 	auditHandler := &handlers.AuditHandler{}
 	groupHandler := &handlers.GroupHandler{}
 	fieldHandler := &handlers.FieldHandler{}
+	settingHandler := &handlers.SettingHandler{}
 
 	e.GET("/swagger/*", echoSwagger.WrapHandler)
 
@@ -42,6 +43,10 @@ func RegisterRoutes(e *echo.Echo) {
 
 	// Public Field Routes
 	e.GET("/fields", fieldHandler.GetAll)
+
+	// Settings Group
+	settingsGroup := e.Group("/settings")
+	settingsGroup.GET("/app", settingHandler.GetAppConfig)
 
 	// Protected Routes (All authenticated users)
 	protected := e.Group("")
@@ -77,4 +82,7 @@ func RegisterRoutes(e *echo.Echo) {
 	adminOnly.Use(middleware.RoleMiddleware(models.RoleAdmin))
 	adminOnly.DELETE("/tournaments/:id", tournamentHandler.Delete)
 	adminOnly.GET("/audit-logs", auditHandler.GetAll)
+	adminOnly.GET("/settings", settingHandler.GetAll)
+	adminOnly.GET("/settings/:key", settingHandler.GetByKey)
+	adminOnly.POST("/settings", settingHandler.Upsert)
 }

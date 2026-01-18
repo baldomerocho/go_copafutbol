@@ -284,6 +284,17 @@ type PlayerStatsResponse struct {
 	Reds       int    `json:"reds"`
 }
 
+type SettingRequest struct {
+	Key      string `json:"key" validate:"required" example:"app"`
+	Metadata string `json:"metadata" validate:"required" example:"{}"`
+}
+
+type SettingResponse struct {
+	ID       uint   `json:"id"`
+	Key      string `json:"key"`
+	Metadata string `json:"metadata"`
+}
+
 // Group DTOs
 type TournamentGroupResponse struct {
 	ID    uint           `json:"id"`

@@ -12,6 +12,7 @@ import (
 type NotificationProvider interface {
 	GetName() string
 	Send(userID uint, message string) error
+	Configure(metadata string) error
 }
 
 // LoggerProvider is a simple provider for debugging
@@ -22,6 +23,22 @@ func (p *LoggerProvider) Send(userID uint, message string) error {
 	log.Printf("[NOTIFICATION-LOGGER] Sending to User %d: %s", userID, message)
 	return nil
 }
+func (p *LoggerProvider) Configure(metadata string) error { return nil }
+
+type WhatsAppProvider struct {
+	Config map[string]interface{}
+}
+
+func (p *WhatsAppProvider) GetName() string { return "whatsapp" }
+func (p *WhatsAppProvider) Send(userID uint, message string) error {
+	// Logic to send via WhatsApp using p.Config
+	log.Printf("[NOTIFICATION-WHATSAPP] Sending to User %d: %s", userID, message)
+	return nil
+}
+func (p *WhatsAppProvider) Configure(metadata string) error {
+	// Unmarshal JSON metadata into p.Config
+	return nil
+}
 
 // NotificationService manages multiple providers
 type NotificationService struct {
@@ -29,10 +46,29 @@ type NotificationService struct {
 }
 
 func NewNotificationService() *NotificationService {
-	// Initialize with logger by default
-	return &NotificationService{
-		providers: []NotificationProvider{&LoggerProvider{}},
+	s := &NotificationService{}
+
+	// Register available providers
+	availableProviders := []NotificationProvider{
+		&LoggerProvider{},
+		&WhatsAppProvider{},
 	}
+
+	for _, p := range availableProviders {
+		var setting models.Setting
+		db.DB.Where("key = ?", p.GetName()).First(&setting)
+
+		// Only enable if configured (not empty string or empty JSON object in metadata, or by preference)
+		if setting.ID != 0 && setting.Metadata != "{}" && setting.Metadata != "" {
+			if err := p.Configure(setting.Metadata); err == nil {
+				s.providers = append(s.providers, p)
+			}
+		} else if p.GetName() == "logger" {
+			s.providers = append(s.providers, p) // Always include logger
+		}
+	}
+
+	return s
 }
 
 func (s *NotificationService) AddProvider(p NotificationProvider) {

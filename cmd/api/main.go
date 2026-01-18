@@ -36,6 +36,7 @@ func main() {
 
 	// Initialize database
 	db.InitDB()
+	db.Seed()
 
 	// Initialize Notifications
 	notifications.Init()
@@ -44,7 +45,8 @@ func main() {
 	e := echo.New()
 
 	// Middleware
-	e.Use(middleware.RequestLogger())
+	e.Pre(middleware.RemoveTrailingSlash())
+	e.Use(middleware.Logger())
 	e.Use(middleware.Recover())
 	e.Use(middleware.CORS())
 
