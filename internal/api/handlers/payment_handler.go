@@ -19,7 +19,7 @@ type PaymentHandler struct{}
 // @Produce  json
 // @Param payment body models.Payment true "Payment data"
 // @Success 201 {object} models.Payment
-// @Security BearerAuth
+// @Security Bearer
 // @Router /payments [post]
 func (h *PaymentHandler) Create(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
@@ -46,7 +46,7 @@ func (h *PaymentHandler) Create(c echo.Context) error {
 // @Tags payments
 // @Produce  json
 // @Success 200 {array} models.Payment
-// @Security BearerAuth
+// @Security Bearer
 // @Router /payments [get]
 func (h *PaymentHandler) GetAll(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
@@ -80,7 +80,7 @@ type UpdatePaymentStatusRequest struct {
 // @Param id path int true "Payment ID"
 // @Param body body UpdatePaymentStatusRequest true "Status update"
 // @Success 200 {object} models.Payment
-// @Security BearerAuth
+// @Security Bearer
 // @Router /payments/{id}/status [put]
 func (h *PaymentHandler) UpdateStatus(c echo.Context) error {
 	id := c.Param("id")

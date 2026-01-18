@@ -10,7 +10,7 @@ import (
 	"github.com/labstack/echo/v4/middleware"
 )
 
-// @title Tournament API
+// @title Copafutbol API
 // @version 1.0
 // @description API for managing football tournaments.
 // @termsOfService http://swagger.io/terms/
@@ -27,7 +27,7 @@ import (
 // @securityDefinitions.apikey BearerAuth
 // @in header
 // @name Authorization
-// @description Type "Bearer" followed by a space and JWT token.
+// @description Type "Bearer <token>" to authenticate.
 
 func main() {
 	// Initialize config

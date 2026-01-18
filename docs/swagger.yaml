@@ -260,7 +260,7 @@ info:
     name: Apache 2.0
     url: http://www.apache.org/licenses/LICENSE-2.0.html
   termsOfService: http://swagger.io/terms/
-  title: Tournament API
+  title: Copafutbol API
   version: "1.0"
 paths:
   /login:
@@ -300,7 +300,7 @@ paths:
               $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Payment'
             type: array
       security:
-      - BearerAuth: []
+      - Bearer: []
       summary: List all payments
       tags:
       - payments
@@ -323,7 +323,7 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Payment'
       security:
-      - BearerAuth: []
+      - Bearer: []
       summary: Register a payment
       tags:
       - payments
@@ -352,7 +352,7 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Payment'
       security:
-      - BearerAuth: []
+      - Bearer: []
       summary: Update payment status
       tags:
       - payments
@@ -398,7 +398,7 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Team'
       security:
-      - BearerAuth: []
+      - Bearer: []
       summary: Create a team
       tags:
       - teams
@@ -424,7 +424,7 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Team'
       security:
-      - BearerAuth: []
+      - Bearer: []
       summary: Enroll team in a tournament
       tags:
       - teams
@@ -473,7 +473,7 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Player'
       security:
-      - BearerAuth: []
+      - Bearer: []
       summary: Add a player to a team
       tags:
       - teams
@@ -511,7 +511,7 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
       security:
-      - BearerAuth: []
+      - Bearer: []
       summary: Create a tournament
       tags:
       - tournaments
@@ -528,7 +528,7 @@ paths:
         "204":
           description: No Content
       security:
-      - BearerAuth: []
+      - Bearer: []
       summary: Delete a tournament
       tags:
       - tournaments
@@ -574,13 +574,13 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
       security:
-      - BearerAuth: []
+      - Bearer: []
       summary: Update a tournament
       tags:
       - tournaments
 securityDefinitions:
   BearerAuth:
-    description: Type "Bearer" followed by a space and JWT token.
+    description: Type "Bearer <token>" to authenticate.
     in: header
     name: Authorization
     type: apiKey

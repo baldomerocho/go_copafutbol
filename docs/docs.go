@@ -65,7 +65,7 @@ const docTemplate = `{
             "get": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "List payments based on user role",
@@ -91,7 +91,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Create a new payment record (Manager only)",
@@ -130,7 +130,7 @@ const docTemplate = `{
             "put": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Update the status of a payment (Admin/Staff only)",
@@ -210,7 +210,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Create a new team managed by the authenticated user",
@@ -249,7 +249,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Enroll a team in a tournament if all required payments are approved",
@@ -320,7 +320,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Add a new player to a managed team",
@@ -387,7 +387,7 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Create a new tournament (Admin/Staff only)",
@@ -453,7 +453,7 @@ const docTemplate = `{
             "put": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Update an existing tournament (Admin/Staff only)",
@@ -497,7 +497,7 @@ const docTemplate = `{
             "delete": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Delete a tournament (Admin only)",
@@ -889,7 +889,7 @@ const docTemplate = `{
     },
     "securityDefinitions": {
         "BearerAuth": {
-            "description": "Type \"Bearer\" followed by a space and JWT token.",
+            "description": "Type \"Bearer \u003ctoken\u003e\" to authenticate.",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"
@@ -903,7 +903,7 @@ var SwaggerInfo = &swag.Spec{
 	Host:             "localhost:8022",
 	BasePath:         "/",
 	Schemes:          []string{},
-	Title:            "Tournament API",
+	Title:            "Copafutbol API",
 	Description:      "API for managing football tournaments.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,

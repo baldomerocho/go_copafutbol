@@ -19,7 +19,7 @@ type TeamHandler struct{}
 // @Produce  json
 // @Param team body models.Team true "Team data"
 // @Success 201 {object} models.Team
-// @Security BearerAuth
+// @Security Bearer
 // @Router /teams [post]
 func (h *TeamHandler) Create(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
@@ -46,7 +46,7 @@ func (h *TeamHandler) Create(c echo.Context) error {
 // @Param id path int true "Team ID"
 // @Param tournament_id query int true "Tournament ID"
 // @Success 200 {object} models.Team
-// @Security BearerAuth
+// @Security Bearer
 // @Router /teams/{id}/enroll [post]
 func (h *TeamHandler) Enroll(c echo.Context) error {
 	teamID := c.Param("id")
@@ -96,7 +96,7 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 // @Param id path int true "Team ID"
 // @Param player body models.Player true "Player data"
 // @Success 201 {object} models.Player
-// @Security BearerAuth
+// @Security Bearer
 // @Router /teams/{id}/players [post]
 func (h *TeamHandler) AddPlayer(c echo.Context) error {
 	teamID := c.Param("id")

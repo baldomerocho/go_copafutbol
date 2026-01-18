@@ -2,7 +2,7 @@
     "swagger": "2.0",
     "info": {
         "description": "API for managing football tournaments.",
-        "title": "Tournament API",
+        "title": "Copafutbol API",
         "termsOfService": "http://swagger.io/terms/",
         "contact": {
             "name": "API Support",
@@ -59,7 +59,7 @@
             "get": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "List payments based on user role",
@@ -85,7 +85,7 @@
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Create a new payment record (Manager only)",
@@ -124,7 +124,7 @@
             "put": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Update the status of a payment (Admin/Staff only)",
@@ -204,7 +204,7 @@
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Create a new team managed by the authenticated user",
@@ -243,7 +243,7 @@
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Enroll a team in a tournament if all required payments are approved",
@@ -314,7 +314,7 @@
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Add a new player to a managed team",
@@ -381,7 +381,7 @@
             "post": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Create a new tournament (Admin/Staff only)",
@@ -447,7 +447,7 @@
             "put": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Update an existing tournament (Admin/Staff only)",
@@ -491,7 +491,7 @@
             "delete": {
                 "security": [
                     {
-                        "BearerAuth": []
+                        "Bearer": []
                     }
                 ],
                 "description": "Delete a tournament (Admin only)",
@@ -883,7 +883,7 @@
     },
     "securityDefinitions": {
         "BearerAuth": {
-            "description": "Type \"Bearer\" followed by a space and JWT token.",
+            "description": "Type \"Bearer \u003ctoken\u003e\" to authenticate.",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"

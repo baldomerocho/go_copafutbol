@@ -51,7 +51,7 @@ func (h *TournamentHandler) GetByID(c echo.Context) error {
 // @Produce  json
 // @Param tournament body models.Tournament true "Tournament data"
 // @Success 201 {object} models.Tournament
-// @Security BearerAuth
+// @Security Bearer
 // @Router /tournaments [post]
 func (h *TournamentHandler) Create(c echo.Context) error {
 	tournament := new(models.Tournament)
@@ -75,7 +75,7 @@ func (h *TournamentHandler) Create(c echo.Context) error {
 // @Param id path int true "Tournament ID"
 // @Param tournament body models.Tournament true "Tournament update data"
 // @Success 200 {object} models.Tournament
-// @Security BearerAuth
+// @Security Bearer
 // @Router /tournaments/{id} [put]
 func (h *TournamentHandler) Update(c echo.Context) error {
 	id := c.Param("id")
@@ -102,7 +102,7 @@ func (h *TournamentHandler) Update(c echo.Context) error {
 // @Tags tournaments
 // @Param id path int true "Tournament ID"
 // @Success 204
-// @Security BearerAuth
+// @Security Bearer
 // @Router /tournaments/{id} [delete]
 func (h *TournamentHandler) Delete(c echo.Context) error {
 	id := c.Param("id")
