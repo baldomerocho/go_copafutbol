@@ -1,0 +1,277 @@
+basePath: /
+definitions:
+  github_com_baldomerocho_copafutbol_internal_models.Team:
+    properties:
+      createdAt:
+        type: string
+      deletedAt:
+        $ref: '#/definitions/gorm.DeletedAt'
+      id:
+        type: integer
+      manager:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.User'
+      manager_id:
+        type: integer
+      name:
+        type: string
+      tournament_id:
+        type: integer
+      updatedAt:
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_models.Tournament:
+    properties:
+      createdAt:
+        type: string
+      deletedAt:
+        $ref: '#/definitions/gorm.DeletedAt'
+      description:
+        type: string
+      end_date:
+        type: string
+      id:
+        type: integer
+      location:
+        type: string
+      name:
+        type: string
+      start_date:
+        type: string
+      status:
+        description: e.g., upcoming, ongoing, completed
+        type: string
+      teams:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Team'
+        type: array
+      updatedAt:
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_models.User:
+    properties:
+      createdAt:
+        type: string
+      deletedAt:
+        $ref: '#/definitions/gorm.DeletedAt'
+      email:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      role:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.UserRole'
+      updatedAt:
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_models.UserRole:
+    enum:
+    - admin
+    - staff
+    - manager
+    type: string
+    x-enum-varnames:
+    - RoleAdmin
+    - RoleStaff
+    - RoleManager
+  gorm.DeletedAt:
+    properties:
+      time:
+        type: string
+      valid:
+        description: Valid is true if Time is not NULL
+        type: boolean
+    type: object
+  internal_api_handlers.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  internal_api_handlers.RegisterRequest:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+      password:
+        minLength: 6
+        type: string
+      role:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.UserRole'
+    required:
+    - email
+    - name
+    - password
+    type: object
+host: localhost:8080
+info:
+  contact:
+    email: support@swagger.io
+    name: API Support
+    url: http://www.swagger.io/support
+  description: API for managing football tournaments.
+  license:
+    name: Apache 2.0
+    url: http://www.apache.org/licenses/LICENSE-2.0.html
+  termsOfService: http://swagger.io/terms/
+  title: Tournament API
+  version: "1.0"
+paths:
+  /api/tournaments:
+    get:
+      description: Get a list of all tournaments with their teams
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
+            type: array
+      summary: Get all tournaments
+      tags:
+      - tournaments
+    post:
+      consumes:
+      - application/json
+      description: Create a new tournament (Admin/Staff only)
+      parameters:
+      - description: Tournament data
+        in: body
+        name: tournament
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
+      security:
+      - ApiKeyAuth: []
+      summary: Create a tournament
+      tags:
+      - tournaments
+  /api/tournaments/{id}:
+    delete:
+      description: Delete a tournament (Admin only)
+      parameters:
+      - description: Tournament ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      security:
+      - ApiKeyAuth: []
+      summary: Delete a tournament
+      tags:
+      - tournaments
+    get:
+      description: Get details of a single tournament
+      parameters:
+      - description: Tournament ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
+      summary: Get tournament by ID
+      tags:
+      - tournaments
+    put:
+      consumes:
+      - application/json
+      description: Update an existing tournament (Admin/Staff only)
+      parameters:
+      - description: Tournament ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Tournament update data
+        in: body
+        name: tournament
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
+      security:
+      - ApiKeyAuth: []
+      summary: Update a tournament
+      tags:
+      - tournaments
+  /login:
+    post:
+      consumes:
+      - application/json
+      description: Authenticate user and return JWT token
+      parameters:
+      - description: Login Request
+        in: body
+        name: login
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api_handlers.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Login as a user
+      tags:
+      - auth
+  /register:
+    post:
+      consumes:
+      - application/json
+      description: Create a new user in the system
+      parameters:
+      - description: Register Request
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api_handlers.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.User'
+      summary: Register a new user
+      tags:
+      - auth
+securityDefinitions:
+  ApiKeyAuth:
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
