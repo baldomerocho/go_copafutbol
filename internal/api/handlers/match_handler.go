@@ -6,10 +6,13 @@ import (
 
 	"time"
 
+	"fmt"
+
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
 	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
+	"github.com/baldomerocho/copafutbol/internal/services/notifications"
 	"github.com/baldomerocho/copafutbol/internal/utils"
 	"github.com/labstack/echo/v4"
 )
@@ -265,32 +268,11 @@ func (h *MatchHandler) GenerateFixtures(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "At least 2 teams are required to generate fixtures", nil))
 	}
 
-	// Simple Round Robin algorithm
-	if len(teams)%2 != 0 {
-		// Add a "dummy" team for Bye if needed?
-		// For simplicity, let's just proceed with even numbers for now or handle odd.
-		// Actually, standard Round Robin uses a ghost team.
-	}
-
-	n := len(teams)
-	teamIDs := make([]uint, n)
-	for i, t := range teams {
-		teamIDs[i] = t.ID
-	}
-
-	if n%2 != 0 {
-		teamIDs = append(teamIDs, 0) // 0 represents a Bye
-		n++
-	}
-
 	var fields []models.Field
 	db.DB.Find(&fields)
 	if len(fields) == 0 {
 		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "No fields available to assign", nil))
 	}
-
-	rounds := n - 1
-	matchesPerRound := n / 2
 
 	currentDate := tournament.StartDate
 	// Adjust to the next SchedulingDay
@@ -299,31 +281,107 @@ func (h *MatchHandler) GenerateFixtures(c echo.Context) error {
 	}
 
 	var generatedMatches []models.Match
-	for r := 0; r < rounds; r++ {
-		roundTime := currentDate.AddDate(0, 0, r*7)
-		roundTime = time.Date(roundTime.Year(), roundTime.Month(), roundTime.Day(), tournament.SchedulingStartHour, 0, 0, 0, roundTime.Location())
 
-		for i := 0; i < matchesPerRound; i++ {
-			homeIdx := (r + i) % (n - 1)
-			awayIdx := (n - 1 - i + r) % (n - 1)
-			if i == 0 {
-				homeIdx = n - 1
+	if len(tournament.Groups) > 0 {
+		// Group Stage Generation
+		for _, group := range tournament.Groups {
+			// Preload teams for current group
+			var groupTeams []models.Team
+			db.DB.Model(&group).Association("Teams").Find(&groupTeams)
+
+			if len(groupTeams) < 2 {
+				continue
 			}
 
-			homeID := teamIDs[homeIdx]
-			awayID := teamIDs[awayIdx]
+			n := len(groupTeams)
+			teamIDs := make([]uint, n)
+			for i, t := range groupTeams {
+				teamIDs[i] = t.ID
+			}
 
-			if homeID != 0 && awayID != 0 {
-				fieldID := fields[i%len(fields)].ID
-				match := models.Match{
-					TournamentID:       tournament.ID,
-					HomeTeamID:         homeID,
-					AwayTeamID:         awayID,
-					FieldID:            &fieldID,
-					EstimatedStartTime: roundTime.Add(time.Duration(i/len(fields)) * 2 * time.Hour), // stagger by 2 hours if same field
-					Status:             models.MatchScheduled,
+			if n%2 != 0 {
+				teamIDs = append(teamIDs, 0)
+				n++
+			}
+
+			rounds := n - 1
+			matchesPerRound := n / 2
+
+			for r := 0; r < rounds; r++ {
+				roundTime := currentDate.AddDate(0, 0, r*7)
+				roundTime = time.Date(roundTime.Year(), roundTime.Month(), roundTime.Day(), tournament.SchedulingStartHour, 0, 0, 0, roundTime.Location())
+
+				for i := 0; i < matchesPerRound; i++ {
+					homeIdx := (r + i) % (n - 1)
+					awayIdx := (n - 1 - i + r) % (n - 1)
+					if i == 0 {
+						homeIdx = n - 1
+					}
+
+					homeID := teamIDs[homeIdx]
+					awayID := teamIDs[awayIdx]
+
+					if homeID != 0 && awayID != 0 {
+						fieldID := fields[i%len(fields)].ID
+						groupID := group.ID
+						match := models.Match{
+							TournamentID:       tournament.ID,
+							GroupID:            &groupID,
+							Stage:              models.StageGroup,
+							HomeTeamID:         homeID,
+							AwayTeamID:         awayID,
+							FieldID:            &fieldID,
+							EstimatedStartTime: roundTime.Add(time.Duration(i/len(fields)) * 2 * time.Hour),
+							Status:             models.MatchScheduled,
+						}
+						generatedMatches = append(generatedMatches, match)
+					}
 				}
-				generatedMatches = append(generatedMatches, match)
+			}
+		}
+	} else {
+		// Traditional League Generation
+		n := len(teams)
+		teamIDs := make([]uint, n)
+		for i, t := range teams {
+			teamIDs[i] = t.ID
+		}
+
+		if n%2 != 0 {
+			teamIDs = append(teamIDs, 0)
+			n++
+		}
+
+		rounds := n - 1
+		matchesPerRound := n / 2
+
+		for r := 0; r < rounds; r++ {
+			roundTime := currentDate.AddDate(0, 0, r*7)
+			roundTime = time.Date(roundTime.Year(), roundTime.Month(), roundTime.Day(), tournament.SchedulingStartHour, 0, 0, 0, roundTime.Location())
+
+			for i := 0; i < matchesPerRound; i++ {
+				homeIdx := (r + i) % (n - 1)
+				awayIdx := (n - 1 - i + r) % (n - 1)
+				if i == 0 {
+					homeIdx = n - 1
+				}
+
+				homeID := teamIDs[homeIdx]
+				awayID := teamIDs[awayIdx]
+
+				if homeID != 0 && awayID != 0 {
+					fieldID := fields[i%len(fields)].ID
+					match := models.Match{
+						TournamentID:       tournament.ID,
+						Stage:              models.StageGroup,
+						HomeTeamID:         homeID,
+						AwayTeamID:         awayID,
+						FieldID:            &fieldID,
+						EstimatedStartTime: roundTime.Add(time.Duration(i/len(fields)) * 2 * time.Hour),
+						Status:             models.MatchScheduled,
+					}
+					generatedMatches = append(generatedMatches, match)
+				}
 			}
 		}
 	}
@@ -334,7 +392,136 @@ func (h *MatchHandler) GenerateFixtures(c echo.Context) error {
 
 	utils.LogAction(0, "GENERATE_FIXTURES", "Tournament", tournament.ID, nil, "Fixtures generated")
 
+	// Notify Managers
+	notificationMsg := fmt.Sprintf("Calendario generado para el torneo %s. ¡Revisa tus fechas!", tournament.Name)
+	for _, team := range tournament.Teams {
+		notifications.GlobalService.Notify(team.ManagerID, notificationMsg)
+	}
+
 	return c.JSON(http.StatusOK, dtos.NewResponse("OK", "Fixtures generated successfully", nil))
+}
+
+// GenerateKnockout godoc
+// @Summary Generate knockout brackets
+// @Description Create brackets based on group stage results (Admin/Staff only)
+// @Tags tournaments
+// @Produce  json
+// @Param id path int true "Tournament ID"
+// @Success 200 {object} dtos.BaseResponse[string]
+// @Security Bearer
+// @Router /tournaments/{id}/generate-knockout [post]
+func (h *MatchHandler) GenerateKnockout(c echo.Context) error {
+	tournamentID := c.Param("id")
+	var tournament models.Tournament
+	if err := db.DB.Preload("Groups").First(&tournament, tournamentID).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
+	}
+
+	if len(tournament.Groups) == 0 {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Tournament has no groups", nil))
+	}
+
+	var advancingTeams []uint
+	for _, group := range tournament.Groups {
+		// Calculate standings for this group
+		entries := h.calculateGroupStandings(tournament.ID, group.ID)
+
+		// Take top N teams
+		count := tournament.AdvancingCount
+		if count > len(entries) {
+			count = len(entries)
+		}
+		for i := 0; i < count; i++ {
+			advancingTeams = append(advancingTeams, entries[i].TeamID)
+		}
+	}
+
+	if len(advancingTeams) < 2 {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Not enough advancing teams to generate brackets", nil))
+	}
+
+	// Simple Bracket logic (pairing 1st vs X, etc. - simplified pairing)
+	// For MVP: Pair sequential advancing teams as matches
+	var generatedMatches []models.Match
+	nextMatchTime := time.Now().AddDate(0, 0, 7) // Schedule in a week
+
+	for i := 0; i < len(advancingTeams); i += 2 {
+		if i+1 < len(advancingTeams) {
+			match := models.Match{
+				TournamentID:       tournament.ID,
+				Stage:              models.StageQuarter, // Defaulting to Quarter, logic could be smarter
+				HomeTeamID:         advancingTeams[i],
+				AwayTeamID:         advancingTeams[i+1],
+				EstimatedStartTime: nextMatchTime,
+				Status:             models.MatchScheduled,
+			}
+			generatedMatches = append(generatedMatches, match)
+		}
+	}
+
+	if err := db.DB.Create(&generatedMatches).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not save brackets", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse("OK", "Brackets generated successfully", nil))
+}
+
+func (h *MatchHandler) calculateGroupStandings(tournamentID uint, groupID uint) []dtos.StandingsEntry {
+	var group models.TournamentGroup
+	db.DB.Preload("Teams").First(&group, groupID)
+
+	var matches []models.Match
+	db.DB.Preload("Events").Where("tournament_id = ? AND group_id = ? AND status = ?", tournamentID, groupID, models.MatchFinished).Find(&matches)
+
+	stats := make(map[uint]*dtos.StandingsEntry)
+	for _, team := range group.Teams {
+		stats[team.ID] = &dtos.StandingsEntry{TeamID: team.ID, TeamName: team.Name}
+	}
+
+	for _, m := range matches {
+		home := stats[m.HomeTeamID]
+		away := stats[m.AwayTeamID]
+		if home == nil || away == nil {
+			continue
+		}
+
+		home.MatchesPlayed++
+		away.MatchesPlayed++
+		home.GoalsFor += m.HomeScore
+		home.GoalsAgainst += m.AwayScore
+		away.GoalsFor += m.AwayScore
+		away.GoalsAgainst += m.HomeScore
+
+		if m.HomeScore > m.AwayScore {
+			home.Wins++
+			home.Points += 3
+			away.Losses++
+		} else if m.AwayScore > m.HomeScore {
+			away.Wins++
+			away.Points += 3
+			home.Losses++
+		} else {
+			home.Draws++
+			home.Points += 1
+			away.Draws++
+			away.Points += 1
+		}
+	}
+
+	var entries []dtos.StandingsEntry
+	for _, entry := range stats {
+		entry.GoalDifference = entry.GoalsFor - entry.GoalsAgainst
+		entries = append(entries, *entry)
+	}
+
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].Points != entries[j].Points {
+			return entries[i].Points > entries[j].Points
+		}
+		return entries[i].GoalDifference > entries[j].GoalDifference
+	})
+
+	return entries
 }
 
 // GetPlayerStats godoc

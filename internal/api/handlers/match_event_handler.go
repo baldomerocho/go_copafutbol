@@ -3,10 +3,13 @@ package handlers
 import (
 	"net/http"
 
+	"fmt"
+
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
 	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
+	"github.com/baldomerocho/copafutbol/internal/services/notifications"
 	"github.com/labstack/echo/v4"
 )
 
@@ -75,6 +78,14 @@ func (h *MatchEventHandler) Create(c echo.Context) error {
 			}
 			db.DB.Create(&suspension)
 		}
+	}
+
+	// Notify Manager of the event (card, fine, etc.)
+	if event.Type != models.EventGoal && event.Type != models.EventFoul {
+		var team models.Team
+		db.DB.First(&team, event.TeamID)
+		msg := fmt.Sprintf("Evento registrado para tu equipo: %s en el minuto %d", event.Type, event.Minute)
+		notifications.GlobalService.Notify(team.ManagerID, msg)
 	}
 
 	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToMatchEventResponse(event), "Event registered successfully", nil))

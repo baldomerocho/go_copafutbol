@@ -47,6 +47,7 @@ type Tournament struct {
 	AllowLatePayment    bool                   `json:"allow_late_payment" example:"true"`
 	PaymentDeadline     *time.Time             `json:"payment_deadline" example:"2026-05-15T00:00:00Z"`
 	YellowCardThreshold int                    `json:"yellow_card_threshold" gorm:"default:3" example:"3"`
+	AdvancingCount      int                    `json:"advancing_count" gorm:"default:2" example:"2"` // Teams per group that advance
 	ExtraPrices         []TournamentExtraPrice `json:"extra_prices"`
 	Teams               []Team                 `json:"teams"`
 	Groups              []TournamentGroup      `json:"groups"`
@@ -154,24 +155,36 @@ const (
 	MatchFinished  MatchStatus = "finished"
 )
 
+type MatchStage string
+
+const (
+	StageGroup   MatchStage = "group"
+	StageQuarter MatchStage = "quarter-final"
+	StageSemi    MatchStage = "semi-final"
+	StageFinal   MatchStage = "final"
+)
+
 type Match struct {
 	gorm.Model
-	TournamentID       uint          `json:"tournament_id" example:"1"`
-	Tournament         *Tournament   `json:"tournament,omitempty"`
-	FieldID            *uint         `json:"field_id" example:"1"`
-	Field              *Field        `json:"field,omitempty"`
-	HomeTeamID         uint          `json:"home_team_id" example:"1"`
-	HomeTeam           *Team         `json:"home_team,omitempty" gorm:"foreignKey:HomeTeamID"`
-	AwayTeamID         uint          `json:"away_team_id" example:"2"`
-	AwayTeam           *Team         `json:"away_team,omitempty" gorm:"foreignKey:AwayTeamID"`
-	EstimatedStartTime time.Time     `json:"estimated_start_time" example:"2026-06-01T15:00:00Z"`
-	ActualStartTime    *time.Time    `json:"actual_start_time" example:"2026-06-01T15:05:00Z"`
-	ExtraMinutes       int           `json:"extra_minutes" example:"0"`
-	Status             MatchStatus   `json:"status" example:"scheduled"`
-	HomeScore          int           `json:"home_score" example:"0"`
-	AwayScore          int           `json:"away_score" example:"0"`
-	Events             []MatchEvent  `json:"events"`
-	Lineups            []MatchLineup `json:"lineups"`
+	TournamentID       uint             `json:"tournament_id" example:"1"`
+	Tournament         *Tournament      `json:"tournament,omitempty"`
+	GroupID            *uint            `json:"group_id,omitempty" example:"1"` // Optional: for group stage
+	Group              *TournamentGroup `json:"group,omitempty"`
+	Stage              MatchStage       `gorm:"default:group" json:"stage" example:"group"`
+	FieldID            *uint            `json:"field_id" example:"1"`
+	Field              *Field           `json:"field,omitempty"`
+	HomeTeamID         uint             `json:"home_team_id" example:"1"`
+	HomeTeam           *Team            `json:"home_team,omitempty" gorm:"foreignKey:HomeTeamID"`
+	AwayTeamID         uint             `json:"away_team_id" example:"2"`
+	AwayTeam           *Team            `json:"away_team,omitempty" gorm:"foreignKey:AwayTeamID"`
+	EstimatedStartTime time.Time        `json:"estimated_start_time" example:"2026-06-01T15:00:00Z"`
+	ActualStartTime    *time.Time       `json:"actual_start_time" example:"2026-06-01T15:05:00Z"`
+	ExtraMinutes       int              `json:"extra_minutes" example:"0"`
+	Status             MatchStatus      `json:"status" example:"scheduled"`
+	HomeScore          int              `json:"home_score" example:"0"`
+	AwayScore          int              `json:"away_score" example:"0"`
+	Events             []MatchEvent     `json:"events"`
+	Lineups            []MatchLineup    `json:"lineups"`
 }
 
 type MatchEventType string
@@ -202,4 +215,14 @@ type MatchLineup struct {
 	TeamID   uint   `json:"team_id" example:"1"`
 	PlayerID uint   `json:"player_id" example:"1"`
 	Position string `json:"position" example:"Goalkeeper"`
+}
+
+type NotificationLog struct {
+	gorm.Model
+	UserID   uint   `json:"user_id"`
+	User     User   `json:"user"`
+	Message  string `json:"message"`
+	Provider string `json:"provider" example:"logger"` // logger, email, whatsapp, push
+	Status   string `json:"status" example:"sent"`     // sent, failed
+	Metadata string `gorm:"type:text" json:"metadata"` // JSON for additional info
 }

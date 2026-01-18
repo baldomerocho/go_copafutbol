@@ -40,6 +40,7 @@ func ToTournamentModel(req dtos.TournamentRequest) models.Tournament {
 		AllowLatePayment:    req.AllowLatePayment,
 		PaymentDeadline:     req.PaymentDeadline,
 		YellowCardThreshold: req.YellowCardThreshold,
+		AdvancingCount:      req.AdvancingCount,
 		ExtraPrices:         extraPrices,
 	}
 }
@@ -70,6 +71,7 @@ func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse 
 		AllowLatePayment:    tournament.AllowLatePayment,
 		PaymentDeadline:     tournament.PaymentDeadline,
 		YellowCardThreshold: tournament.YellowCardThreshold,
+		AdvancingCount:      tournament.AdvancingCount,
 		ExtraPrices:         extraPrices,
 		CreatedAt:           tournament.CreatedAt,
 	}
@@ -249,6 +251,8 @@ func ToMatchModel(req dtos.MatchRequest) models.Match {
 		HomeTeamID:         req.HomeTeamID,
 		AwayTeamID:         req.AwayTeamID,
 		FieldID:            req.FieldID,
+		GroupID:            req.GroupID,
+		Stage:              models.MatchStage(req.Stage),
 		EstimatedStartTime: req.EstimatedStartTime,
 		Status:             models.MatchScheduled,
 	}
@@ -277,6 +281,8 @@ func ToMatchResponse(match models.Match) dtos.MatchResponse {
 		AwayTeamName:       awayName,
 		FieldID:            match.FieldID,
 		FieldName:          fieldName,
+		GroupID:            match.GroupID,
+		Stage:              string(match.Stage),
 		EstimatedStartTime: match.EstimatedStartTime,
 		ActualStartTime:    match.ActualStartTime,
 		ExtraMinutes:       match.ExtraMinutes,

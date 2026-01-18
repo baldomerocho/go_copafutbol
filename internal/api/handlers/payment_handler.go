@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/baldomerocho/copafutbol/internal/db"
 	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
+	"github.com/baldomerocho/copafutbol/internal/services/notifications"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"
 )
@@ -138,6 +140,10 @@ func (h *PaymentHandler) UpdateStatus(c echo.Context) error {
 
 	payment.Status = req.Status
 	db.DB.Save(&payment)
+
+	// Notify Manager
+	msg := fmt.Sprintf("El estado de tu pago por %.2f ha sido actualizado a: %s", payment.Amount, payment.Status)
+	notifications.GlobalService.Notify(payment.ManagerID, msg)
 
 	// If it's a fine payment and it's approved, mark the fine as paid
 	if payment.Type == models.PaymentTypeFine && payment.MatchEventID != nil && payment.Status == models.PaymentApproved {

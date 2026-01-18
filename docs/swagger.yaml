@@ -346,9 +346,15 @@ definitions:
       field_id:
         example: 1
         type: integer
+      group_id:
+        example: 1
+        type: integer
       home_team_id:
         example: 1
         type: integer
+      stage:
+        example: group
+        type: string
       tournament_id:
         example: 1
         type: integer
@@ -385,6 +391,8 @@ definitions:
       field_name:
         example: Main Stadium
         type: string
+      group_id:
+        type: integer
       home_score:
         example: 0
         type: integer
@@ -397,6 +405,9 @@ definitions:
       id:
         example: 1
         type: integer
+      stage:
+        example: group
+        type: string
       status:
         allOf:
         - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.MatchStatus'
@@ -691,6 +702,9 @@ definitions:
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentRequest:
     properties:
+      advancing_count:
+        example: 2
+        type: integer
       allow_late_payment:
         example: true
         type: boolean
@@ -746,6 +760,8 @@ definitions:
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentResponse:
     properties:
+      advancing_count:
+        type: integer
       allow_late_payment:
         type: boolean
       created_at:
@@ -1475,6 +1491,27 @@ paths:
       security:
       - Bearer: []
       summary: Generate tournament fixtures
+      tags:
+      - tournaments
+  /tournaments/{id}/generate-knockout:
+    post:
+      description: Create brackets based on group stage results (Admin/Staff only)
+      parameters:
+      - description: Tournament ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-string'
+      security:
+      - Bearer: []
+      summary: Generate knockout brackets
       tags:
       - tournaments
   /tournaments/{id}/groups:

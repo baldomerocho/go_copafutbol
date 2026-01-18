@@ -875,6 +875,40 @@ const docTemplate = `{
                 }
             }
         },
+        "/tournaments/{id}/generate-knockout": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Create brackets based on group stage results (Admin/Staff only)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tournaments"
+                ],
+                "summary": "Generate knockout brackets",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Tournament ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-string"
+                        }
+                    }
+                }
+            }
+        },
         "/tournaments/{id}/groups": {
             "get": {
                 "description": "Get all groups for a tournament",
@@ -1527,9 +1561,17 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 1
                 },
+                "group_id": {
+                    "type": "integer",
+                    "example": 1
+                },
                 "home_team_id": {
                     "type": "integer",
                     "example": 1
+                },
+                "stage": {
+                    "type": "string",
+                    "example": "group"
                 },
                 "tournament_id": {
                     "type": "integer",
@@ -1574,6 +1616,9 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Main Stadium"
                 },
+                "group_id": {
+                    "type": "integer"
+                },
                 "home_score": {
                     "type": "integer",
                     "example": 0
@@ -1589,6 +1634,10 @@ const docTemplate = `{
                 "id": {
                     "type": "integer",
                     "example": 1
+                },
+                "stage": {
+                    "type": "string",
+                    "example": "group"
                 },
                 "status": {
                     "allOf": [
@@ -2020,6 +2069,10 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "advancing_count": {
+                    "type": "integer",
+                    "example": 2
+                },
                 "allow_late_payment": {
                     "type": "boolean",
                     "example": true
@@ -2095,6 +2148,9 @@ const docTemplate = `{
         "github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentResponse": {
             "type": "object",
             "properties": {
+                "advancing_count": {
+                    "type": "integer"
+                },
                 "allow_late_payment": {
                     "type": "boolean"
                 },

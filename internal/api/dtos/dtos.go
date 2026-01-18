@@ -37,6 +37,7 @@ type TournamentRequest struct {
 	AllowLatePayment    bool                          `json:"allow_late_payment" example:"true"`
 	PaymentDeadline     *time.Time                    `json:"payment_deadline" example:"2026-05-15T00:00:00Z"`
 	YellowCardThreshold int                           `json:"yellow_card_threshold" example:"3"`
+	AdvancingCount      int                           `json:"advancing_count" example:"2"`
 	ExtraPrices         []TournamentExtraPriceRequest `json:"extra_prices"`
 }
 
@@ -62,6 +63,7 @@ type TournamentResponse struct {
 	AllowLatePayment    bool                           `json:"allow_late_payment"`
 	PaymentDeadline     *time.Time                     `json:"payment_deadline"`
 	YellowCardThreshold int                            `json:"yellow_card_threshold"`
+	AdvancingCount      int                            `json:"advancing_count"`
 	ExtraPrices         []TournamentExtraPriceResponse `json:"extra_prices"`
 	CreatedAt           time.Time                      `json:"created_at"`
 }
@@ -148,6 +150,8 @@ type MatchRequest struct {
 	HomeTeamID         uint      `json:"home_team_id" example:"1" validate:"required"`
 	AwayTeamID         uint      `json:"away_team_id" example:"2" validate:"required"`
 	FieldID            *uint     `json:"field_id,omitempty" example:"1"`
+	GroupID            *uint     `json:"group_id,omitempty" example:"1"`
+	Stage              string    `json:"stage" example:"group"`
 	EstimatedStartTime time.Time `json:"estimated_start_time" example:"2026-06-01T15:00:00Z" validate:"required"`
 }
 
@@ -168,6 +172,8 @@ type MatchResponse struct {
 	AwayTeamName       string             `json:"away_team_name" example:"FC Barcelona"`
 	FieldID            *uint              `json:"field_id,omitempty"`
 	FieldName          string             `json:"field_name,omitempty" example:"Main Stadium"`
+	GroupID            *uint              `json:"group_id,omitempty"`
+	Stage              string             `json:"stage" example:"group"`
 	EstimatedStartTime time.Time          `json:"estimated_start_time" example:"2026-06-01T15:00:00Z"`
 	ActualStartTime    *time.Time         `json:"actual_start_time" example:"2026-06-01T15:05:00Z"`
 	ExtraMinutes       int                `json:"extra_minutes" example:"5"`

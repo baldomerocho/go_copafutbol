@@ -68,6 +68,7 @@ func RegisterRoutes(e *echo.Echo) {
 	adminStaff.PATCH("/matches/:id", matchHandler.Update)
 	adminStaff.POST("/matches/:id/events", eventHandler.Create)
 	adminStaff.POST("/tournaments/:id/generate-fixtures", matchHandler.GenerateFixtures)
+	adminStaff.POST("/tournaments/:id/generate-knockout", matchHandler.GenerateKnockout)
 	adminStaff.POST("/tournaments/:id/groups", groupHandler.Create)
 	adminStaff.POST("/fields", fieldHandler.Create)
 

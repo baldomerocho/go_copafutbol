@@ -6,6 +6,7 @@ import (
 	"github.com/baldomerocho/copafutbol/internal/api"
 	"github.com/baldomerocho/copafutbol/internal/config"
 	"github.com/baldomerocho/copafutbol/internal/db"
+	"github.com/baldomerocho/copafutbol/internal/services/notifications"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 )
@@ -35,6 +36,9 @@ func main() {
 
 	// Initialize database
 	db.InitDB()
+
+	// Initialize Notifications
+	notifications.Init()
 
 	// Initialize Echo
 	e := echo.New()
