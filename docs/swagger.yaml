@@ -1,5 +1,26 @@
 basePath: /
 definitions:
+  github_com_baldomerocho_copafutbol_internal_api_dtos.AdminDashboardResponse:
+    properties:
+      active_matches:
+        example: 4
+        type: integer
+      pending_payments:
+        example: 10
+        type: integer
+      total_revenue:
+        example: 5000
+        type: number
+      total_teams:
+        example: 40
+        type: integer
+      total_tournaments:
+        example: 5
+        type: integer
+      total_users:
+        example: 100
+        type: integer
+    type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.AuditLogResponse:
     properties:
       action:
@@ -18,6 +39,13 @@ definitions:
         type: string
       user_email:
         type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-any:
+    properties:
+      data: {}
+      message:
+        type: string
+      meta: {}
     type: object
   ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_AuditLogResponse
   : properties:
@@ -129,6 +157,24 @@ definitions:
         type: string
       meta: {}
     type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse
+  : properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserResponse'
+        type: array
+      message:
+        type: string
+      meta: {}
+    type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_AdminDashboardResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.AdminDashboardResponse'
+      message:
+        type: string
+      meta: {}
+    type: object
   ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_FieldResponse
   : properties:
       data:
@@ -141,6 +187,14 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.LoginResponse'
+      message:
+        type: string
+      meta: {}
+    type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_ManagerDashboardResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.ManagerDashboardResponse'
       message:
         type: string
       meta: {}
@@ -197,6 +251,14 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.SettingResponse'
+      message:
+        type: string
+      meta: {}
+    type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_StaffDashboardResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.StaffDashboardResponse'
       message:
         type: string
       meta: {}
@@ -276,6 +338,16 @@ definitions:
       name:
         type: string
     type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.GroupStandings:
+    properties:
+      entries:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.StandingsEntry'
+        type: array
+      group_name:
+        example: Group A
+        type: string
+    type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.LineupRequest:
     properties:
       player_id:
@@ -310,6 +382,22 @@ definitions:
         type: string
       user:
         $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserResponse'
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.ManagerDashboardResponse:
+    properties:
+      my_teams:
+        example: 2
+        type: integer
+      payments_status:
+        description: Percentage paid
+        example: 85.5
+        type: number
+      total_players:
+        example: 25
+        type: integer
+      upcoming_matches:
+        example: 3
+        type: integer
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.MatchDetailsResponse:
     properties:
@@ -638,16 +726,6 @@ definitions:
         type: object
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.SettingRequest:
-    properties:
-      key:
-        example: app
-        type: string
-      metadata:
-        example: '{}'
-        type: string
-    required:
-    - key
-    - metadata
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.SettingResponse:
     properties:
@@ -656,7 +734,8 @@ definitions:
       key:
         type: string
       metadata:
-        type: string
+        additionalProperties: true
+        type: object
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.SimpleRelation:
     properties:
@@ -664,6 +743,21 @@ definitions:
         type: integer
       name:
         type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.StaffDashboardResponse:
+    properties:
+      active_tournaments:
+        example: 2
+        type: integer
+      pending_payments:
+        example: 5
+        type: integer
+      recent_events:
+        example: 20
+        type: integer
+      upcoming_matches:
+        example: 15
+        type: integer
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.StandingsEntry:
     properties:
@@ -683,6 +777,9 @@ definitions:
       goals_for:
         example: 25
         type: integer
+      is_advancing:
+        example: true
+        type: boolean
       losses:
         example: 1
         type: integer
@@ -713,9 +810,9 @@ definitions:
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.StandingsResponse:
     properties:
-      entries:
+      groups:
         items:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.StandingsEntry'
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.GroupStandings'
         type: array
       tournament_id:
         example: 1
@@ -754,9 +851,17 @@ definitions:
       name:
         example: Real Madrid CF
         type: string
+      players:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerResponse'
+        type: array
+      tournament:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.SimpleRelation'
       tournament_id:
         example: 1
         type: integer
+      updated_at:
+        type: string
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentExtraPriceRequest:
     properties:
@@ -903,6 +1008,28 @@ definitions:
       yellow_card_threshold:
         type: integer
     type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.UserCreateRequest:
+    properties:
+      email:
+        example: john@example.com
+        type: string
+      name:
+        example: John Doe
+        type: string
+      password:
+        example: secret123
+        minLength: 6
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.UserRole'
+        example: manager
+    required:
+    - email
+    - name
+    - password
+    - role
+    type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.UserResponse:
     properties:
       email:
@@ -913,6 +1040,44 @@ definitions:
         type: integer
       name:
         example: John Doe
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.UserRole'
+        example: manager
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.UserUpdatePasswordRequest:
+    properties:
+      current_password:
+        example: oldsecret123
+        type: string
+      new_password:
+        example: newsecret123
+        minLength: 6
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.UserUpdateProfileRequest:
+    properties:
+      email:
+        example: john@example.com
+        type: string
+      name:
+        example: John Doe
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.UserUpdateRequest:
+    properties:
+      email:
+        example: john@example.com
+        type: string
+      name:
+        example: John Doe
+        type: string
+      password:
+        example: secret123
         type: string
       role:
         allOf:
@@ -938,11 +1103,15 @@ definitions:
     - scheduled
     - live
     - finished
+    - canceled
+    - rescheduled
     type: string
     x-enum-varnames:
     - MatchScheduled
     - MatchLive
     - MatchFinished
+    - MatchCanceled
+    - MatchRescheduled
   github_com_baldomerocho_copafutbol_internal_models.PaymentStatus:
     enum:
     - pending
@@ -1060,6 +1229,21 @@ paths:
       summary: Get all audit logs
       tags:
       - admin
+  /admin/dashboard:
+    get:
+      description: Provides a high-level overview of the entire system
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_AdminDashboardResponse'
+      security:
+      - Bearer: []
+      summary: Get admin dashboard statistics
+      tags:
+      - dashboard
   /admin/fields:
     post:
       consumes:
@@ -1255,6 +1439,118 @@ paths:
       summary: Create a tournament group
       tags:
       - tournaments
+  /admin/users:
+    get:
+      description: Get a list of users. If called by Staff, it only returns Managers.
+      parameters:
+      - description: Filter by role
+        in: query
+        name: role
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: List users
+      tags:
+      - users
+    post:
+      consumes:
+      - application/json
+      description: Create a new user (Staff can only create Managers)
+      parameters:
+      - description: User data
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: Create a user
+      tags:
+      - users
+  /admin/users/{id}:
+    delete:
+      description: Delete a user (Staff can only delete Managers)
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-any'
+      security:
+      - Bearer: []
+      summary: Delete a user
+      tags:
+      - users
+    get:
+      description: Get a specific user by ID
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: Get user detail
+      tags:
+      - users
+    put:
+      consumes:
+      - application/json
+      description: Update a user (Staff can only update Managers)
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: User data
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: Update a user
+      tags:
+      - users
   /login:
     post:
       consumes:
@@ -1277,6 +1573,21 @@ paths:
       summary: Login a user
       tags:
       - auth
+  /manager/dashboard:
+    get:
+      description: Provides a personal overview for team managers
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_ManagerDashboardResponse'
+      security:
+      - Bearer: []
+      summary: Get manager dashboard statistics
+      tags:
+      - dashboard
   /manager/matches/{id}/teams/{team_id}/lineup:
     post:
       consumes:
@@ -1388,6 +1699,26 @@ paths:
       tags:
       - teams
   /manager/teams/{id}:
+    delete:
+      description: Delete a specific team by ID
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TeamResponse'
+      security:
+      - Bearer: []
+      summary: Delete a team
+      tags:
+      - teams
     put:
       description: Update a specific team by ID
       parameters:
@@ -1470,6 +1801,94 @@ paths:
       summary: Add a player to a team
       tags:
       - teams
+  /manager/teams/{id}/players/{player_id}:
+    delete:
+      description: Remove a specific player from a team
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Player ID
+        in: path
+        name: player_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PlayerResponse'
+      security:
+      - Bearer: []
+      summary: Remove a player from a team
+      tags:
+      - teams
+  /profile:
+    get:
+      description: Get profile of the authenticated user
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: Get profile
+      tags:
+      - users
+    put:
+      consumes:
+      - application/json
+      description: Update profile of the authenticated user
+      parameters:
+      - description: User data
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserUpdateProfileRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: Update profile
+      tags:
+      - users
+  /profile/password:
+    put:
+      consumes:
+      - application/json
+      description: Update password of the authenticated user
+      parameters:
+      - description: User data
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserUpdatePasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: Update password
+      tags:
+      - users
   /public/fields:
     get:
       description: Get all registered venues
@@ -1522,6 +1941,73 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchDetailsResponse'
       summary: Get match details
+      tags:
+      - matches
+  /public/matches/canceled:
+    get:
+      description: Get all matches that were canceled
+      parameters:
+      - description: Tournament ID
+        in: query
+        name: tournament_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MatchResponse'
+      summary: List canceled matches
+      tags:
+      - matches
+  /public/matches/finished:
+    get:
+      description: Get all matches that have concluded
+      parameters:
+      - description: Tournament ID
+        in: query
+        name: tournament_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MatchResponse'
+      summary: List finished matches
+      tags:
+      - matches
+  /public/matches/live:
+    get:
+      description: Get all matches currently in progress
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MatchResponse'
+      summary: List live matches
+      tags:
+      - matches
+  /public/matches/upcoming:
+    get:
+      description: Get all scheduled matches
+      parameters:
+      - description: Tournament ID
+        in: query
+        name: tournament_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MatchResponse'
+      summary: List upcoming matches
       tags:
       - matches
   /public/settings/app:
@@ -1699,6 +2185,133 @@ paths:
       summary: Register a new user
       tags:
       - auth
+  /staff/dashboard:
+    get:
+      description: Provides an operational overview for tournament staff
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_StaffDashboardResponse'
+      security:
+      - Bearer: []
+      summary: Get staff dashboard statistics
+      tags:
+      - dashboard
+  /staff/managers:
+    get:
+      description: Get a list of users. If called by Staff, it only returns Managers.
+      parameters:
+      - description: Filter by role
+        in: query
+        name: role
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: List users
+      tags:
+      - users
+    post:
+      consumes:
+      - application/json
+      description: Create a new user (Staff can only create Managers)
+      parameters:
+      - description: User data
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: Create a user
+      tags:
+      - users
+  /staff/managers/{id}:
+    delete:
+      description: Delete a user (Staff can only delete Managers)
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-any'
+      security:
+      - Bearer: []
+      summary: Delete a user
+      tags:
+      - users
+    get:
+      description: Get a specific user by ID
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: Get user detail
+      tags:
+      - users
+    put:
+      consumes:
+      - application/json
+      description: Update a user (Staff can only update Managers)
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: User data
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      security:
+      - Bearer: []
+      summary: Update a user
+      tags:
+      - users
   /staff/matches:
     post:
       consumes:

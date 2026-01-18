@@ -22,6 +22,7 @@ func RegisterRoutes(e *echo.Echo) {
 	fieldHandler := &handlers.FieldHandler{}
 	settingHandler := &handlers.SettingHandler{}
 	userHandler := &handlers.UserHandler{}
+	dashboardHandler := &handlers.DashboardHandler{}
 
 	e.GET("/swagger/*", echoSwagger.WrapHandler)
 
@@ -39,6 +40,10 @@ func RegisterRoutes(e *echo.Echo) {
 		public.GET("/tournaments/:id/groups", groupHandler.List)
 		public.GET("/tournaments/:id/matches", matchHandler.GetAll)
 		public.GET("/matches", matchHandler.GetAll)
+		public.GET("/matches/live", matchHandler.GetLive)
+		public.GET("/matches/finished", matchHandler.GetFinished)
+		public.GET("/matches/upcoming", matchHandler.GetUpcoming)
+		public.GET("/matches/canceled", matchHandler.GetCanceled)
 		public.GET("/matches/:id", matchHandler.GetByID)
 		public.GET("/teams/:id/players", teamHandler.GetPlayers)
 		public.GET("/fields", fieldHandler.GetAll)
@@ -59,6 +64,7 @@ func RegisterRoutes(e *echo.Echo) {
 	manager := protected.Group("/manager")
 	manager.Use(middleware.RoleMiddleware(models.RoleManager, models.RoleStaff, models.RoleAdmin))
 	{
+		manager.GET("/dashboard", dashboardHandler.GetManagerStats)
 		manager.GET("/teams", teamHandler.GetAll)
 		manager.GET("/teams/:id", teamHandler.GetByID)
 		manager.POST("/teams", teamHandler.Create)
@@ -77,6 +83,7 @@ func RegisterRoutes(e *echo.Echo) {
 	staff := protected.Group("/staff")
 	staff.Use(middleware.RoleMiddleware(models.RoleStaff, models.RoleAdmin))
 	{
+		staff.GET("/dashboard", dashboardHandler.GetStaffStats)
 		staff.GET("/payments", paymentHandler.GetAll)
 		staff.GET("/payments/:id", paymentHandler.GetByID)
 		staff.PUT("/payments/:id", paymentHandler.Update)
@@ -103,6 +110,7 @@ func RegisterRoutes(e *echo.Echo) {
 	admin := protected.Group("/admin")
 	admin.Use(middleware.RoleMiddleware(models.RoleAdmin))
 	{
+		admin.GET("/dashboard", dashboardHandler.GetAdminStats)
 		admin.GET("/payments", paymentHandler.GetAll)
 		admin.GET("/payments/:id", paymentHandler.GetByID)
 		admin.PATCH("/payments/:id/status", paymentHandler.UpdateStatus)

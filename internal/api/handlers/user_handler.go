@@ -176,7 +176,7 @@ func (h *UserHandler) Update(c echo.Context) error {
 // @Tags users
 // @Produce json
 // @Param id path int true "User ID"
-// @Success 200 {object} dtos.BaseResponse[interface{}]
+// @Success 200 {object} dtos.BaseResponse[any]
 // @Security Bearer
 // @Router /admin/users/{id} [delete]
 // @Router /staff/managers/{id} [delete]

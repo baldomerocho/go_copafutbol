@@ -263,7 +263,12 @@ type LineupResponse struct {
 type StandingsResponse struct {
 	TournamentID   uint             `json:"tournament_id" example:"1"`
 	TournamentName string           `json:"tournament_name" example:"Summer Cup"`
-	Entries        []StandingsEntry `json:"entries"`
+	Groups         []GroupStandings `json:"groups"`
+}
+
+type GroupStandings struct {
+	GroupName string           `json:"group_name" example:"Group A"`
+	Entries   []StandingsEntry `json:"entries"`
 }
 
 type StandingsEntry struct {
@@ -281,6 +286,7 @@ type StandingsEntry struct {
 	RedCards       int    `json:"red_cards" example:"1"`
 	FairPlayScore  int    `json:"fair_play_score" example:"-8"` // Penalty points
 	Suspended      bool   `json:"suspended" example:"false"`
+	IsAdvancing    bool   `json:"is_advancing" example:"true"`
 }
 
 // Field DTOs
@@ -351,6 +357,30 @@ type AuditLogResponse struct {
 	OldValue  string    `json:"old_value"`
 	NewValue  string    `json:"new_value"`
 	Timestamp time.Time `json:"timestamp"`
+}
+
+// Dashboard DTOs
+type AdminDashboardResponse struct {
+	TotalTournaments int64   `json:"total_tournaments" example:"5"`
+	TotalTeams       int64   `json:"total_teams" example:"40"`
+	TotalUsers       int64   `json:"total_users" example:"100"`
+	TotalRevenue     float64 `json:"total_revenue" example:"5000.0"`
+	PendingPayments  int64   `json:"pending_payments" example:"10"`
+	ActiveMatches    int64   `json:"active_matches" example:"4"`
+}
+
+type StaffDashboardResponse struct {
+	ActiveTournaments int64 `json:"active_tournaments" example:"2"`
+	UpcomingMatches   int64 `json:"upcoming_matches" example:"15"`
+	PendingPayments   int64 `json:"pending_payments" example:"5"`
+	RecentEvents      int64 `json:"recent_events" example:"20"`
+}
+
+type ManagerDashboardResponse struct {
+	MyTeams         int64   `json:"my_teams" example:"2"`
+	TotalPlayers    int64   `json:"total_players" example:"25"`
+	UpcomingMatches int64   `json:"upcoming_matches" example:"3"`
+	PaymentsStatus  float64 `json:"payments_status" example:"85.5"` // Percentage paid
 }
 
 type SimpleRelation struct {

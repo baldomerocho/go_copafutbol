@@ -152,9 +152,11 @@ type Payment struct {
 type MatchStatus string
 
 const (
-	MatchScheduled MatchStatus = "scheduled"
-	MatchLive      MatchStatus = "live"
-	MatchFinished  MatchStatus = "finished"
+	MatchScheduled   MatchStatus = "scheduled"
+	MatchLive        MatchStatus = "live"
+	MatchFinished    MatchStatus = "finished"
+	MatchCanceled    MatchStatus = "canceled"
+	MatchRescheduled MatchStatus = "rescheduled"
 )
 
 type MatchStage string
