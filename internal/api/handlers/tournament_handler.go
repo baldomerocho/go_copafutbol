@@ -3,7 +3,9 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
+	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
@@ -16,14 +18,14 @@ type TournamentHandler struct{}
 // @Description Get a list of all tournaments with their teams and extra prices
 // @Tags tournaments
 // @Produce  json
-// @Success 200 {array} models.Tournament
+// @Success 200 {object} dtos.BaseResponse[[]dtos.TournamentResponse]
 // @Router /tournaments [get]
 func (h *TournamentHandler) GetAll(c echo.Context) error {
 	var tournaments []models.Tournament
-	if err := db.DB.Preload("Teams").Preload("ExtraPrices").Find(&tournaments).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not fetch tournaments"})
+	if err := db.DB.Preload("ExtraPrices").Find(&tournaments).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch tournaments", nil))
 	}
-	return c.JSON(http.StatusOK, tournaments)
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTournamentResponseList(tournaments), "Tournaments fetched successfully", nil))
 }
 
 // GetByID godoc
@@ -32,15 +34,15 @@ func (h *TournamentHandler) GetAll(c echo.Context) error {
 // @Tags tournaments
 // @Produce  json
 // @Param id path int true "Tournament ID"
-// @Success 200 {object} models.Tournament
+// @Success 200 {object} dtos.BaseResponse[dtos.TournamentResponse]
 // @Router /tournaments/{id} [get]
 func (h *TournamentHandler) GetByID(c echo.Context) error {
 	id := c.Param("id")
 	var tournament models.Tournament
-	if err := db.DB.Preload("Teams").Preload("ExtraPrices").First(&tournament, id).Error; err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{"message": "Tournament not found"})
+	if err := db.DB.Preload("ExtraPrices").First(&tournament, id).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
 	}
-	return c.JSON(http.StatusOK, tournament)
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTournamentResponse(tournament), "Tournament fetched successfully", nil))
 }
 
 // Create godoc
@@ -49,21 +51,22 @@ func (h *TournamentHandler) GetByID(c echo.Context) error {
 // @Tags tournaments
 // @Accept  json
 // @Produce  json
-// @Param tournament body models.Tournament true "Tournament data"
-// @Success 201 {object} models.Tournament
+// @Param tournament body dtos.TournamentRequest true "Tournament data"
+// @Success 201 {object} dtos.BaseResponse[dtos.TournamentResponse]
 // @Security Bearer
 // @Router /tournaments [post]
 func (h *TournamentHandler) Create(c echo.Context) error {
-	tournament := new(models.Tournament)
-	if err := c.Bind(tournament); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid request"})
+	req := new(dtos.TournamentRequest)
+	if err := c.Bind(req); err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
-	if err := db.DB.Create(tournament).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not create tournament"})
+	tournament := mappers.ToTournamentModel(*req)
+	if err := db.DB.Create(&tournament).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not create tournament", nil))
 	}
 
-	return c.JSON(http.StatusCreated, tournament)
+	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToTournamentResponse(tournament), "Tournament created successfully", nil))
 }
 
 // Update godoc
@@ -73,27 +76,38 @@ func (h *TournamentHandler) Create(c echo.Context) error {
 // @Accept  json
 // @Produce  json
 // @Param id path int true "Tournament ID"
-// @Param tournament body models.Tournament true "Tournament update data"
-// @Success 200 {object} models.Tournament
+// @Param tournament body dtos.TournamentRequest true "Tournament update data"
+// @Success 200 {object} dtos.BaseResponse[dtos.TournamentResponse]
 // @Security Bearer
 // @Router /tournaments/{id} [put]
 func (h *TournamentHandler) Update(c echo.Context) error {
 	id := c.Param("id")
 	var tournament models.Tournament
 	if err := db.DB.Preload("ExtraPrices").First(&tournament, id).Error; err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{"message": "Tournament not found"})
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
 	}
 
-	if err := c.Bind(&tournament); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid request"})
+	req := new(dtos.TournamentRequest)
+	if err := c.Bind(req); err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
-	// GORM will handle updating association if we save the tournament with Preloaded ExtraPrices and then Save
+	// Update fields
+	updatedTournament := mappers.ToTournamentModel(*req)
+	tournament.Name = updatedTournament.Name
+	tournament.Description = updatedTournament.Description
+	tournament.Location = updatedTournament.Location
+	tournament.StartDate = updatedTournament.StartDate
+	tournament.EndDate = updatedTournament.EndDate
+	tournament.Status = updatedTournament.Status
+	tournament.EnrollmentPrice = updatedTournament.EnrollmentPrice
+	tournament.ExtraPrices = updatedTournament.ExtraPrices
+
 	if err := db.DB.Session(&gorm.Session{FullSaveAssociations: true}).Save(&tournament).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not update tournament"})
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not update tournament", nil))
 	}
 
-	return c.JSON(http.StatusOK, tournament)
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTournamentResponse(tournament), "Tournament updated successfully", nil))
 }
 
 // Delete godoc
@@ -107,7 +121,7 @@ func (h *TournamentHandler) Update(c echo.Context) error {
 func (h *TournamentHandler) Delete(c echo.Context) error {
 	id := c.Param("id")
 	if err := db.DB.Delete(&models.Tournament{}, id).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not delete tournament"})
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not delete tournament", nil))
 	}
 	return c.NoContent(http.StatusNoContent)
 }

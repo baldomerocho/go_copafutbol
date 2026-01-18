@@ -4,8 +4,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/config"
 	"github.com/baldomerocho/copafutbol/internal/db"
+	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"
@@ -28,20 +30,23 @@ type LoginRequest struct {
 
 // Register godoc
 // @Summary Register a new user
-// @Description Create a new user in the system
+// @Description Register a new user with name, email, password and role
 // @Tags auth
 // @Accept  json
 // @Produce  json
-// @Param user body RegisterRequest true "Register Request"
-// @Success 201 {object} models.User
+// @Param register body RegisterRequest true "Register data"
+// @Success 201 {object} dtos.BaseResponse[dtos.UserResponse]
 // @Router /register [post]
 func (h *AuthHandler) Register(c echo.Context) error {
 	req := new(RegisterRequest)
 	if err := c.Bind(req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid request"})
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
-	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not hash password", nil))
+	}
 
 	user := models.User{
 		Name:     req.Name,
@@ -50,51 +55,52 @@ func (h *AuthHandler) Register(c echo.Context) error {
 		Role:     req.Role,
 	}
 
-	if user.Role == "" {
-		user.Role = models.RoleManager
-	}
-
 	if err := db.DB.Create(&user).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not create user"})
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "User already exists or DB error", nil))
 	}
 
-	return c.JSON(http.StatusCreated, user)
+	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToUserResponse(user), "User registered successfully", nil))
 }
 
 // Login godoc
-// @Summary Login as a user
-// @Description Authenticate user and return JWT token
+// @Summary Login a user
+// @Description Authenticate a user and return a JWT token
 // @Tags auth
 // @Accept  json
 // @Produce  json
-// @Param login body LoginRequest true "Login Request"
-// @Success 200 {object} map[string]string
+// @Param login body LoginRequest true "Login data"
+// @Success 200 {object} dtos.BaseResponse[dtos.LoginResponse]
 // @Router /login [post]
 func (h *AuthHandler) Login(c echo.Context) error {
 	req := new(LoginRequest)
 	if err := c.Bind(req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid request"})
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
 	var user models.User
 	if err := db.DB.Where("email = ?", req.Email).First(&user).Error; err != nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"message": "Invalid credentials"})
+		return c.JSON(http.StatusUnauthorized, dtos.NewResponse[interface{}](nil, "Invalid credentials", nil))
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"message": "Invalid credentials"})
+		return c.JSON(http.StatusUnauthorized, dtos.NewResponse[interface{}](nil, "Invalid credentials", nil))
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"user_id": user.ID,
 		"role":    user.Role,
-		"exp":     time.Now().Add(time.Hour * 24).Unix(),
+		"exp":     time.Now().Add(time.Hour * 72).Unix(),
 	})
 
-	tokenString, err := token.SignedString([]byte(config.AppConfig.JWTSecret))
+	t, err := token.SignedString([]byte(config.AppConfig.JWTSecret))
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not generate token"})
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not generate token", nil))
 	}
 
-	return c.JSON(http.StatusOK, map[string]string{"token": tokenString})
+	loginRes := dtos.LoginResponse{
+		User:  mappers.ToUserResponse(user),
+		Token: t,
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(loginRes, "Login successful", nil))
 }

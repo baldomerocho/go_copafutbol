@@ -3,7 +3,9 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
+	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"
@@ -17,27 +19,28 @@ type PaymentHandler struct{}
 // @Tags payments
 // @Accept  json
 // @Produce  json
-// @Param payment body models.Payment true "Payment data"
-// @Success 201 {object} models.Payment
+// @Param payment body dtos.PaymentRequest true "Payment data"
+// @Success 201 {object} dtos.BaseResponse[dtos.PaymentResponse]
 // @Security Bearer
 // @Router /payments [post]
 func (h *PaymentHandler) Create(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
 
-	payment := new(models.Payment)
-	if err := c.Bind(payment); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid request"})
+	req := new(dtos.PaymentRequest)
+	if err := c.Bind(req); err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
+	payment := mappers.ToPaymentModel(*req)
 	payment.ManagerID = userID
 	payment.Status = models.PaymentPending
 
-	if err := db.DB.Create(payment).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not register payment"})
+	if err := db.DB.Create(&payment).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not register payment", nil))
 	}
 
-	return c.JSON(http.StatusCreated, payment)
+	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToPaymentResponse(payment), "Payment registered successfully", nil))
 }
 
 // GetAll godoc
@@ -45,7 +48,7 @@ func (h *PaymentHandler) Create(c echo.Context) error {
 // @Description List payments based on user role
 // @Tags payments
 // @Produce  json
-// @Success 200 {array} models.Payment
+// @Success 200 {object} dtos.BaseResponse[[]dtos.PaymentResponse]
 // @Security Bearer
 // @Router /payments [get]
 func (h *PaymentHandler) GetAll(c echo.Context) error {
@@ -61,10 +64,10 @@ func (h *PaymentHandler) GetAll(c echo.Context) error {
 	}
 
 	if err := query.Find(&payments).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not fetch payments"})
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch payments", nil))
 	}
 
-	return c.JSON(http.StatusOK, payments)
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPaymentResponseList(payments), "Payments fetched successfully", nil))
 }
 
 type UpdatePaymentStatusRequest struct {
@@ -79,23 +82,23 @@ type UpdatePaymentStatusRequest struct {
 // @Produce  json
 // @Param id path int true "Payment ID"
 // @Param body body UpdatePaymentStatusRequest true "Status update"
-// @Success 200 {object} models.Payment
+// @Success 200 {object} dtos.BaseResponse[dtos.PaymentResponse]
 // @Security Bearer
 // @Router /payments/{id}/status [put]
 func (h *PaymentHandler) UpdateStatus(c echo.Context) error {
 	id := c.Param("id")
 	req := new(UpdatePaymentStatusRequest)
 	if err := c.Bind(req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid request"})
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
 	var payment models.Payment
 	if err := db.DB.First(&payment, id).Error; err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{"message": "Payment not found"})
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Payment not found", nil))
 	}
 
 	payment.Status = req.Status
 	db.DB.Save(&payment)
 
-	return c.JSON(http.StatusOK, payment)
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPaymentResponse(payment), "Payment status updated successfully", nil))
 }

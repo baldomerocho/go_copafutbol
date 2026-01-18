@@ -1,0 +1,150 @@
+package mappers
+
+import (
+	"github.com/baldomerocho/copafutbol/internal/api/dtos"
+	"github.com/baldomerocho/copafutbol/internal/models"
+)
+
+// User Mappers
+func ToUserResponse(user models.User) dtos.UserResponse {
+	return dtos.UserResponse{
+		ID:    user.ID,
+		Name:  user.Name,
+		Email: user.Email,
+		Role:  user.Role,
+	}
+}
+
+// Tournament Mappers
+func ToTournamentModel(req dtos.TournamentRequest) models.Tournament {
+	extraPrices := make([]models.TournamentExtraPrice, len(req.ExtraPrices))
+	for i, ep := range req.ExtraPrices {
+		extraPrices[i] = models.TournamentExtraPrice{
+			Name:   ep.Name,
+			Amount: ep.Amount,
+		}
+	}
+	return models.Tournament{
+		Name:            req.Name,
+		Description:     req.Description,
+		Location:        req.Location,
+		StartDate:       req.StartDate,
+		EndDate:         req.EndDate,
+		Status:          req.Status,
+		EnrollmentPrice: req.EnrollmentPrice,
+		ExtraPrices:     extraPrices,
+	}
+}
+
+func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse {
+	extraPrices := make([]dtos.TournamentExtraPriceResponse, len(tournament.ExtraPrices))
+	for i, ep := range tournament.ExtraPrices {
+		extraPrices[i] = dtos.TournamentExtraPriceResponse{
+			ID:     ep.ID,
+			Name:   ep.Name,
+			Amount: ep.Amount,
+		}
+	}
+	return dtos.TournamentResponse{
+		ID:              tournament.ID,
+		Name:            tournament.Name,
+		Description:     tournament.Description,
+		Location:        tournament.Location,
+		StartDate:       tournament.StartDate,
+		EndDate:         tournament.EndDate,
+		Status:          tournament.Status,
+		EnrollmentPrice: tournament.EnrollmentPrice,
+		ExtraPrices:     extraPrices,
+		CreatedAt:       tournament.CreatedAt,
+	}
+}
+
+func ToTournamentResponseList(tournaments []models.Tournament) []dtos.TournamentResponse {
+	res := make([]dtos.TournamentResponse, len(tournaments))
+	for i, t := range tournaments {
+		res[i] = ToTournamentResponse(t)
+	}
+	return res
+}
+
+// Team Mappers
+func ToTeamModel(req dtos.TeamRequest) models.Team {
+	return models.Team{
+		Name: req.Name,
+	}
+}
+
+func ToTeamResponse(team models.Team) dtos.TeamResponse {
+	var manager *dtos.UserResponse
+	if team.Manager.ID != 0 {
+		m := ToUserResponse(team.Manager)
+		manager = &m
+	}
+	return dtos.TeamResponse{
+		ID:           team.ID,
+		Name:         team.Name,
+		ManagerID:    team.ManagerID,
+		TournamentID: team.TournamentID,
+		Manager:      manager,
+		CreatedAt:    team.CreatedAt,
+	}
+}
+
+// Player Mappers
+func ToPlayerModel(req dtos.PlayerRequest) models.Player {
+	return models.Player{
+		Name:   req.Name,
+		Number: req.Number,
+	}
+}
+
+func ToPlayerResponse(player models.Player) dtos.PlayerResponse {
+	return dtos.PlayerResponse{
+		ID:        player.ID,
+		Name:      player.Name,
+		TeamID:    player.TeamID,
+		Number:    player.Number,
+		CreatedAt: player.CreatedAt,
+	}
+}
+
+func ToPlayerResponseList(players []models.Player) []dtos.PlayerResponse {
+	res := make([]dtos.PlayerResponse, len(players))
+	for i, p := range players {
+		res[i] = ToPlayerResponse(p)
+	}
+	return res
+}
+
+// Payment Mappers
+func ToPaymentModel(req dtos.PaymentRequest) models.Payment {
+	return models.Payment{
+		TeamID:       req.TeamID,
+		TournamentID: req.TournamentID,
+		Amount:       req.Amount,
+		ExternalID:   req.ExternalID,
+		Type:         req.Type,
+	}
+}
+
+func ToPaymentResponse(payment models.Payment) dtos.PaymentResponse {
+	return dtos.PaymentResponse{
+		ID:           payment.ID,
+		ManagerID:    payment.ManagerID,
+		TeamID:       payment.TeamID,
+		TournamentID: payment.TournamentID,
+		Amount:       payment.Amount,
+		ExternalID:   payment.ExternalID,
+		Status:       payment.Status,
+		Type:         payment.Type,
+		CreatedAt:    payment.CreatedAt,
+	}
+}
+
+func ToPaymentResponseList(payments []models.Payment) []dtos.PaymentResponse {
+	res := make([]dtos.PaymentResponse, len(payments))
+	for i, p := range payments {
+		res[i] = ToPaymentResponse(p)
+	}
+	return res
+}

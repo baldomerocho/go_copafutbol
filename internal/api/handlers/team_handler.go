@@ -3,7 +3,9 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
+	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"
@@ -17,25 +19,26 @@ type TeamHandler struct{}
 // @Tags teams
 // @Accept  json
 // @Produce  json
-// @Param team body models.Team true "Team data"
-// @Success 201 {object} models.Team
+// @Param team body dtos.TeamRequest true "Team data"
+// @Success 201 {object} dtos.BaseResponse[dtos.TeamResponse]
 // @Security Bearer
 // @Router /teams [post]
 func (h *TeamHandler) Create(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
 
-	team := new(models.Team)
-	if err := c.Bind(team); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid request"})
+	req := new(dtos.TeamRequest)
+	if err := c.Bind(req); err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
+	team := mappers.ToTeamModel(*req)
 	team.ManagerID = userID
-	if err := db.DB.Create(team).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not create team"})
+	if err := db.DB.Create(&team).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not create team", nil))
 	}
 
-	return c.JSON(http.StatusCreated, team)
+	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToTeamResponse(team), "Team created successfully", nil))
 }
 
 // Enroll godoc
@@ -45,7 +48,7 @@ func (h *TeamHandler) Create(c echo.Context) error {
 // @Produce  json
 // @Param id path int true "Team ID"
 // @Param tournament_id query int true "Tournament ID"
-// @Success 200 {object} models.Team
+// @Success 200 {object} dtos.BaseResponse[dtos.TeamResponse]
 // @Security Bearer
 // @Router /teams/{id}/enroll [post]
 func (h *TeamHandler) Enroll(c echo.Context) error {
@@ -54,12 +57,12 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 
 	var team models.Team
 	if err := db.DB.First(&team, teamID).Error; err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{"message": "Team not found"})
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
 	}
 
 	var tournament models.Tournament
 	if err := db.DB.Preload("ExtraPrices").First(&tournament, tournamentID).Error; err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{"message": "Tournament not found"})
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
 	}
 
 	// Validate Enrollment Payment
@@ -67,7 +70,7 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 	err := db.DB.Where("team_id = ? AND tournament_id = ? AND type = ? AND status = ?",
 		team.ID, tournament.ID, models.PaymentTypeEnrollment, models.PaymentApproved).First(&enrollmentPayment).Error
 	if err != nil {
-		return c.JSON(http.StatusForbidden, map[string]string{"message": "Enrollment payment not approved or not found"})
+		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Enrollment payment not approved or not found", nil))
 	}
 
 	// Validate Extra Prices Payments
@@ -76,7 +79,7 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 		err := db.DB.Where("team_id = ? AND tournament_id = ? AND type = ? AND status = ? AND amount >= ?",
 			team.ID, tournament.ID, models.PaymentTypeExtra, models.PaymentApproved, extra.Amount).First(&extraPayment).Error
 		if err != nil {
-			return c.JSON(http.StatusForbidden, map[string]string{"message": "Required extra payment for '" + extra.Name + "' not approved or insufficient"})
+			return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Required extra payment for '"+extra.Name+"' not approved or insufficient", nil))
 		}
 	}
 
@@ -84,7 +87,7 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 	team.TournamentID = &tournament.ID
 	db.DB.Save(&team)
 
-	return c.JSON(http.StatusOK, team)
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponse(team), "Team enrolled successfully", nil))
 }
 
 // AddPlayer godoc
@@ -94,15 +97,15 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 // @Accept  json
 // @Produce  json
 // @Param id path int true "Team ID"
-// @Param player body models.Player true "Player data"
-// @Success 201 {object} models.Player
+// @Param player body dtos.PlayerRequest true "Player data"
+// @Success 201 {object} dtos.BaseResponse[dtos.PlayerResponse]
 // @Security Bearer
 // @Router /teams/{id}/players [post]
 func (h *TeamHandler) AddPlayer(c echo.Context) error {
 	teamID := c.Param("id")
-	player := new(models.Player)
-	if err := c.Bind(player); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"message": "Invalid request"})
+	req := new(dtos.PlayerRequest)
+	if err := c.Bind(req); err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
 	// Verify ownership
@@ -110,15 +113,16 @@ func (h *TeamHandler) AddPlayer(c echo.Context) error {
 	userID := uint(userClaims["user_id"].(float64))
 	var team models.Team
 	if err := db.DB.First(&team, teamID).Error; err != nil || team.ManagerID != userID {
-		return c.JSON(http.StatusForbidden, map[string]string{"message": "You don't have permission to manage this team"})
+		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
 	}
 
+	player := mappers.ToPlayerModel(*req)
 	player.TeamID = team.ID
-	if err := db.DB.Create(player).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not add player"})
+	if err := db.DB.Create(&player).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not add player", nil))
 	}
 
-	return c.JSON(http.StatusCreated, player)
+	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToPlayerResponse(player), "Player added successfully", nil))
 }
 
 // GetPlayers godoc
@@ -127,13 +131,13 @@ func (h *TeamHandler) AddPlayer(c echo.Context) error {
 // @Tags teams
 // @Produce  json
 // @Param id path int true "Team ID"
-// @Success 200 {array} models.Player
+// @Success 200 {object} dtos.BaseResponse[[]dtos.PlayerResponse]
 // @Router /teams/{id}/players [get]
 func (h *TeamHandler) GetPlayers(c echo.Context) error {
 	teamID := c.Param("id")
 	var players []models.Player
 	if err := db.DB.Where("team_id = ?", teamID).Find(&players).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"message": "Could not fetch players"})
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch players", nil))
 	}
-	return c.JSON(http.StatusOK, players)
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPlayerResponseList(players), "Players fetched successfully", nil))
 }
