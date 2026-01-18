@@ -23,7 +23,7 @@ type LineupHandler struct{}
 // @Param lineup body dtos.LineupRequest true "Lineup data"
 // @Success 200 {object} dtos.BaseResponse[string]
 // @Security Bearer
-// @Router /matches/{id}/teams/{team_id}/lineup [post]
+// @Router /manager/matches/{id}/teams/{team_id}/lineup [post]
 func (h *LineupHandler) SetPosition(c echo.Context) error {
 	matchID := c.Param("id")
 	teamID := c.Param("team_id")

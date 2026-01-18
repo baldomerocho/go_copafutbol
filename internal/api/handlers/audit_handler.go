@@ -18,7 +18,7 @@ type AuditHandler struct{}
 // @Produce  json
 // @Success 200 {object} dtos.BaseResponse[[]dtos.AuditLogResponse]
 // @Security Bearer
-// @Router /audit-logs [get]
+// @Router /admin/audit-logs [get]
 func (h *AuditHandler) GetAll(c echo.Context) error {
 	var logs []models.AuditLog
 	db.DB.Preload("User").Order("timestamp DESC").Find(&logs)

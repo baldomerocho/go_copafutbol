@@ -40,9 +40,18 @@ func JWTMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 func RoleMiddleware(roles ...models.UserRole) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			userClaims := c.Get("user").(jwt.MapClaims)
-			userRole := models.UserRole(userClaims["role"].(string))
+			claims, ok := c.Get("user").(jwt.MapClaims)
+			if !ok {
+				return c.JSON(http.StatusUnauthorized, map[string]string{"message": "Invalid user context"})
+			}
 
+			rawRole, ok := claims["role"].(string)
+
+			if !ok {
+				return c.JSON(http.StatusForbidden, map[string]string{"message": "Role claim missing or invalid"})
+			}
+
+			userRole := models.UserRole(strings.ToLower(rawRole))
 			authorized := false
 			for _, role := range roles {
 				if userRole == role {

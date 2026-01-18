@@ -108,6 +108,14 @@ func ToTeamResponse(team models.Team) dtos.TeamResponse {
 	}
 }
 
+func ToTeamResponseList(teams []models.Team) []dtos.TeamResponse {
+	res := make([]dtos.TeamResponse, len(teams))
+	for i, t := range teams {
+		res[i] = ToTeamResponse(t)
+	}
+	return res
+}
+
 // Player Mappers
 func ToPlayerModel(req dtos.PlayerRequest) models.Player {
 	return models.Player{

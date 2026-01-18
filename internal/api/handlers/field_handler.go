@@ -20,7 +20,7 @@ type FieldHandler struct{}
 // @Param field body dtos.FieldRequest true "Field data"
 // @Success 201 {object} dtos.BaseResponse[dtos.FieldResponse]
 // @Security Bearer
-// @Router /fields [post]
+// @Router /admin/fields [post]
 func (h *FieldHandler) Create(c echo.Context) error {
 	req := new(dtos.FieldRequest)
 	if err := c.Bind(req); err != nil {
@@ -54,7 +54,7 @@ func (h *FieldHandler) Create(c echo.Context) error {
 // @Tags fields
 // @Produce  json
 // @Success 200 {object} dtos.BaseResponse[[]dtos.FieldResponse]
-// @Router /fields [get]
+// @Router /public/fields [get]
 func (h *FieldHandler) GetAll(c echo.Context) error {
 	var fields []models.Field
 	db.DB.Find(&fields)

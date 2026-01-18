@@ -22,7 +22,7 @@ type TeamHandler struct{}
 // @Param team body dtos.TeamRequest true "Team data"
 // @Success 201 {object} dtos.BaseResponse[dtos.TeamResponse]
 // @Security Bearer
-// @Router /teams [post]
+// @Router /manager/teams [post]
 func (h *TeamHandler) Create(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
@@ -50,7 +50,7 @@ func (h *TeamHandler) Create(c echo.Context) error {
 // @Param tournament_id query int true "Tournament ID"
 // @Success 200 {object} dtos.BaseResponse[dtos.TeamResponse]
 // @Security Bearer
-// @Router /teams/{id}/enroll [post]
+// @Router /manager/teams/{id}/enroll [post]
 func (h *TeamHandler) Enroll(c echo.Context) error {
 	teamID := c.Param("id")
 	tournamentID := c.QueryParam("tournament_id")
@@ -109,7 +109,7 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 // @Param missing_only query bool false "Show only teams with missing payments"
 // @Success 200 {object} dtos.BaseResponse[[]dtos.MonitoringTeamStatus]
 // @Security Bearer
-// @Router /teams/monitoring [get]
+// @Router /staff/teams/monitoring [get]
 func (h *TeamHandler) GetMonitoring(c echo.Context) error {
 	tournamentID := c.QueryParam("tournament_id")
 	missingOnly := c.QueryParam("missing_only") == "true"
@@ -157,7 +157,7 @@ func (h *TeamHandler) GetMonitoring(c echo.Context) error {
 // @Param player body dtos.PlayerRequest true "Player data"
 // @Success 201 {object} dtos.BaseResponse[dtos.PlayerResponse]
 // @Security Bearer
-// @Router /teams/{id}/players [post]
+// @Router /manager/teams/{id}/players [post]
 func (h *TeamHandler) AddPlayer(c echo.Context) error {
 	teamID := c.Param("id")
 	req := new(dtos.PlayerRequest)
@@ -189,7 +189,7 @@ func (h *TeamHandler) AddPlayer(c echo.Context) error {
 // @Produce  json
 // @Param id path int true "Team ID"
 // @Success 200 {object} dtos.BaseResponse[[]dtos.PlayerResponse]
-// @Router /teams/{id}/players [get]
+// @Router /public/teams/{id}/players [get]
 func (h *TeamHandler) GetPlayers(c echo.Context) error {
 	teamID := c.Param("id")
 	var players []models.Player
@@ -197,4 +197,24 @@ func (h *TeamHandler) GetPlayers(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch players", nil))
 	}
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPlayerResponseList(players), "Players fetched successfully", nil))
+}
+
+// GetAllMyTeams godoc
+// @Summary List manager's teams
+// @Description Get all teams managed by the authenticated user
+// @Tags teams
+// @Produce  json
+// @Success 200 {object} dtos.BaseResponse[[]dtos.TeamResponse]
+// @Security Bearer
+// @Router /manager/teams [get]
+func (h *TeamHandler) GetAllMyTeams(c echo.Context) error {
+	userClaims := c.Get("user").(jwt.MapClaims)
+	userID := uint(userClaims["user_id"].(float64))
+
+	var teams []models.Team
+	if err := db.DB.Where("manager_id = ?", userID).Find(&teams).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch your teams", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponseList(teams), "Teams fetched successfully", nil))
 }

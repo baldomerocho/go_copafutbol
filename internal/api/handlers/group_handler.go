@@ -22,7 +22,7 @@ type GroupHandler struct{}
 // @Param group body dtos.TournamentGroupResponse true "Group data"
 // @Success 201 {object} dtos.BaseResponse[dtos.TournamentGroupResponse]
 // @Security Bearer
-// @Router /tournaments/{id}/groups [post]
+// @Router /admin/tournaments/{id}/groups [post]
 func (h *GroupHandler) Create(c echo.Context) error {
 	tournamentID, _ := strconv.Atoi(c.Param("id"))
 	req := new(dtos.TournamentGroupResponse)
@@ -51,7 +51,7 @@ func (h *GroupHandler) Create(c echo.Context) error {
 // @Produce  json
 // @Param id path int true "Tournament ID"
 // @Success 200 {object} dtos.BaseResponse[[]dtos.TournamentGroupResponse]
-// @Router /tournaments/{id}/groups [get]
+// @Router /public/tournaments/{id}/groups [get]
 func (h *GroupHandler) List(c echo.Context) error {
 	tournamentID := c.Param("id")
 	var groups []models.TournamentGroup

@@ -28,7 +28,7 @@ type MatchHandler struct{}
 // @Param match body dtos.MatchRequest true "Match data"
 // @Success 201 {object} dtos.BaseResponse[dtos.MatchResponse]
 // @Security Bearer
-// @Router /matches [post]
+// @Router /admin/matches [post]
 func (h *MatchHandler) Create(c echo.Context) error {
 	req := new(dtos.MatchRequest)
 	if err := c.Bind(req); err != nil {
@@ -69,7 +69,7 @@ func (h *MatchHandler) Create(c echo.Context) error {
 // @Param match body dtos.MatchUpdateRequest true "Update data"
 // @Success 200 {object} dtos.BaseResponse[dtos.MatchResponse]
 // @Security Bearer
-// @Router /matches/{id} [patch]
+// @Router /staff/matches/{id} [patch]
 func (h *MatchHandler) Update(c echo.Context) error {
 	id := c.Param("id")
 	var match models.Match
@@ -103,7 +103,7 @@ func (h *MatchHandler) Update(c echo.Context) error {
 // @Produce  json
 // @Param id path int true "Match ID"
 // @Success 200 {object} dtos.BaseResponse[dtos.MatchDetailsResponse]
-// @Router /matches/{id} [get]
+// @Router /public/matches/{id} [get]
 func (h *MatchHandler) GetByID(c echo.Context) error {
 	id := c.Param("id")
 	var match models.Match
@@ -132,7 +132,7 @@ func (h *MatchHandler) GetByID(c echo.Context) error {
 // @Produce  json
 // @Param id path int true "Tournament ID"
 // @Success 200 {object} dtos.BaseResponse[dtos.StandingsResponse]
-// @Router /tournaments/{id}/standings [get]
+// @Router /public/tournaments/{id}/standings [get]
 func (h *MatchHandler) GetStandings(c echo.Context) error {
 	tournamentID := c.Param("id")
 	var tournament models.Tournament
@@ -255,7 +255,7 @@ func (h *MatchHandler) GetStandings(c echo.Context) error {
 // @Param id path int true "Tournament ID"
 // @Success 200 {object} dtos.BaseResponse[string]
 // @Security Bearer
-// @Router /tournaments/{id}/generate-fixtures [post]
+// @Router /admin/tournaments/{id}/generate-fixtures [post]
 func (h *MatchHandler) GenerateFixtures(c echo.Context) error {
 	tournamentID := c.Param("id")
 	var tournament models.Tournament
@@ -409,7 +409,7 @@ func (h *MatchHandler) GenerateFixtures(c echo.Context) error {
 // @Param id path int true "Tournament ID"
 // @Success 200 {object} dtos.BaseResponse[string]
 // @Security Bearer
-// @Router /tournaments/{id}/generate-knockout [post]
+// @Router /admin/tournaments/{id}/generate-knockout [post]
 func (h *MatchHandler) GenerateKnockout(c echo.Context) error {
 	tournamentID := c.Param("id")
 	var tournament models.Tournament
@@ -531,7 +531,7 @@ func (h *MatchHandler) calculateGroupStandings(tournamentID uint, groupID uint) 
 // @Produce  json
 // @Param id path int true "Tournament ID"
 // @Success 200 {object} dtos.BaseResponse[[]dtos.PlayerStatsResponse]
-// @Router /tournaments/{id}/player-stats [get]
+// @Router /public/tournaments/{id}/player-stats [get]
 func (h *MatchHandler) GetPlayerStats(c echo.Context) error {
 	tournamentID := c.Param("id")
 

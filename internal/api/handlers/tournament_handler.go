@@ -19,7 +19,7 @@ type TournamentHandler struct{}
 // @Tags tournaments
 // @Produce  json
 // @Success 200 {object} dtos.BaseResponse[[]dtos.TournamentResponse]
-// @Router /tournaments [get]
+// @Router /public/tournaments [get]
 func (h *TournamentHandler) GetAll(c echo.Context) error {
 	var tournaments []models.Tournament
 	if err := db.DB.Preload("ExtraPrices").Find(&tournaments).Error; err != nil {
@@ -35,7 +35,7 @@ func (h *TournamentHandler) GetAll(c echo.Context) error {
 // @Produce  json
 // @Param id path int true "Tournament ID"
 // @Success 200 {object} dtos.BaseResponse[dtos.TournamentResponse]
-// @Router /tournaments/{id} [get]
+// @Router /public/tournaments/{id} [get]
 func (h *TournamentHandler) GetByID(c echo.Context) error {
 	id := c.Param("id")
 	var tournament models.Tournament
@@ -54,7 +54,7 @@ func (h *TournamentHandler) GetByID(c echo.Context) error {
 // @Param tournament body dtos.TournamentRequest true "Tournament data"
 // @Success 201 {object} dtos.BaseResponse[dtos.TournamentResponse]
 // @Security Bearer
-// @Router /tournaments [post]
+// @Router /admin/tournaments [post]
 func (h *TournamentHandler) Create(c echo.Context) error {
 	req := new(dtos.TournamentRequest)
 	if err := c.Bind(req); err != nil {
@@ -79,7 +79,7 @@ func (h *TournamentHandler) Create(c echo.Context) error {
 // @Param tournament body dtos.TournamentRequest true "Tournament update data"
 // @Success 200 {object} dtos.BaseResponse[dtos.TournamentResponse]
 // @Security Bearer
-// @Router /tournaments/{id} [put]
+// @Router /staff/tournaments/{id} [put]
 func (h *TournamentHandler) Update(c echo.Context) error {
 	id := c.Param("id")
 	var tournament models.Tournament
@@ -117,7 +117,7 @@ func (h *TournamentHandler) Update(c echo.Context) error {
 // @Param id path int true "Tournament ID"
 // @Success 204
 // @Security Bearer
-// @Router /tournaments/{id} [delete]
+// @Router /admin/tournaments/{id} [delete]
 func (h *TournamentHandler) Delete(c echo.Context) error {
 	id := c.Param("id")
 	if err := db.DB.Delete(&models.Tournament{}, id).Error; err != nil {

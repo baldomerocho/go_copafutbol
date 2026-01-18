@@ -25,7 +25,7 @@ type PaymentHandler struct{}
 // @Param payment body dtos.PaymentRequest true "Payment data"
 // @Success 201 {object} dtos.BaseResponse[dtos.PaymentResponse]
 // @Security Bearer
-// @Router /payments [post]
+// @Router /manager/payments [post]
 func (h *PaymentHandler) Create(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
@@ -91,7 +91,7 @@ func (h *PaymentHandler) Create(c echo.Context) error {
 // @Produce  json
 // @Success 200 {object} dtos.BaseResponse[[]dtos.PaymentResponse]
 // @Security Bearer
-// @Router /payments [get]
+// @Router /manager/payments [get]
 func (h *PaymentHandler) GetAll(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
@@ -125,7 +125,7 @@ type UpdatePaymentStatusRequest struct {
 // @Param body body UpdatePaymentStatusRequest true "Status update"
 // @Success 200 {object} dtos.BaseResponse[dtos.PaymentResponse]
 // @Security Bearer
-// @Router /payments/{id}/status [put]
+// @Router /staff/payments/{id}/status [put]
 func (h *PaymentHandler) UpdateStatus(c echo.Context) error {
 	id := c.Param("id")
 	req := new(UpdatePaymentStatusRequest)

@@ -89,6 +89,16 @@ definitions:
         type: string
       meta: {}
     type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TeamResponse
+  : properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TeamResponse'
+        type: array
+      message:
+        type: string
+      meta: {}
+    type: object
   ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentGroupResponse
   : properties:
       data:
@@ -161,6 +171,14 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerResponse'
+      message:
+        type: string
+      meta: {}
+    type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_SettingAppPublicResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.SettingAppPublicResponse'
       message:
         type: string
       meta: {}
@@ -599,6 +617,11 @@ definitions:
       yellows:
         type: integer
     type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.SettingAppPublicResponse:
+    properties:
+      metadata:
+        type: string
+    type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.SettingRequest:
     properties:
       key:
@@ -993,7 +1016,7 @@ info:
   title: Copafutbol API
   version: "1.0"
 paths:
-  /audit-logs:
+  /admin/audit-logs:
     get:
       description: Retrieve system-wide audit logs (Admin only)
       produces:
@@ -1008,19 +1031,7 @@ paths:
       summary: Get all audit logs
       tags:
       - admin
-  /fields:
-    get:
-      description: Get all registered venues
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_FieldResponse'
-      summary: List all fields
-      tags:
-      - fields
+  /admin/fields:
     post:
       consumes:
       - application/json
@@ -1044,29 +1055,7 @@ paths:
       summary: Create a field
       tags:
       - fields
-  /login:
-    post:
-      consumes:
-      - application/json
-      description: Authenticate a user and return a JWT token
-      parameters:
-      - description: Login data
-        in: body
-        name: login
-        required: true
-        schema:
-          $ref: '#/definitions/internal_api_handlers.LoginRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_LoginResponse'
-      summary: Login a user
-      tags:
-      - auth
-  /matches:
+  /admin/matches:
     post:
       consumes:
       - application/json
@@ -1090,206 +1079,7 @@ paths:
       summary: Schedule a match
       tags:
       - matches
-  /matches/{id}:
-    get:
-      description: Get full details of a match including events and lineups
-      parameters:
-      - description: Match ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchDetailsResponse'
-      summary: Get match details
-      tags:
-      - matches
-    patch:
-      consumes:
-      - application/json
-      description: Update score, status, or times (Staff/Admin only)
-      parameters:
-      - description: Match ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: Update data
-        in: body
-        name: match
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchUpdateRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchResponse'
-      security:
-      - Bearer: []
-      summary: Update match details
-      tags:
-      - matches
-  /matches/{id}/events:
-    post:
-      consumes:
-      - application/json
-      description: Register a goal, card, foul or fine (Staff only)
-      parameters:
-      - description: Match ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: Event data
-        in: body
-        name: event
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchEventRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchEventResponse'
-      security:
-      - Bearer: []
-      summary: Register a match event
-      tags:
-      - matches
-  /matches/{id}/teams/{team_id}/lineup:
-    post:
-      consumes:
-      - application/json
-      description: Managers can define positions for their players in a specific match
-      parameters:
-      - description: Match ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: Team ID
-        in: path
-        name: team_id
-        required: true
-        type: integer
-      - description: Lineup data
-        in: body
-        name: lineup
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.LineupRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-string'
-      security:
-      - Bearer: []
-      summary: Set player position for a match
-      tags:
-      - matches
-  /payments:
-    get:
-      description: List payments based on user role
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentResponse'
-      security:
-      - Bearer: []
-      summary: List all payments
-      tags:
-      - payments
-    post:
-      consumes:
-      - application/json
-      description: Create a new payment record (Manager only)
-      parameters:
-      - description: Payment data
-        in: body
-        name: payment
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PaymentRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentResponse'
-      security:
-      - Bearer: []
-      summary: Register a payment
-      tags:
-      - payments
-  /payments/{id}/status:
-    put:
-      consumes:
-      - application/json
-      description: Update the status of a payment (Admin/Staff only)
-      parameters:
-      - description: Payment ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: Status update
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/internal_api_handlers.UpdatePaymentStatusRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentResponse'
-      security:
-      - Bearer: []
-      summary: Update payment status
-      tags:
-      - payments
-  /register:
-    post:
-      consumes:
-      - application/json
-      description: Register a new user with name, email, password and role
-      parameters:
-      - description: Register data
-        in: body
-        name: register
-        required: true
-        schema:
-          $ref: '#/definitions/internal_api_handlers.RegisterRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
-      summary: Register a new user
-      tags:
-      - auth
-  /settings:
+  /admin/settings:
     get:
       description: Get a list of all system and provider configurations (Admin only)
       produces:
@@ -1327,9 +1117,15 @@ paths:
       summary: Create or update a setting
       tags:
       - settings
-  /settings/app:
+  /admin/settings/{key}:
     get:
-      description: Get branding, logo and currency settings
+      description: Get specific configuration (Admin only)
+      parameters:
+      - description: Setting key
+        in: path
+        name: key
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -1337,145 +1133,12 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_SettingResponse'
-      summary: Get public application configuration
+      security:
+      - Bearer: []
+      summary: Get setting detail
       tags:
       - settings
-  /teams:
-    post:
-      consumes:
-      - application/json
-      description: Create a new team managed by the authenticated user
-      parameters:
-      - description: Team data
-        in: body
-        name: team
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TeamRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TeamResponse'
-      security:
-      - Bearer: []
-      summary: Create a team
-      tags:
-      - teams
-  /teams/{id}/enroll:
-    post:
-      description: Enroll a team in a tournament. Validates payments unless 'allow_late_payment'
-        is enabled in the tournament.
-      parameters:
-      - description: Team ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: Tournament ID
-        in: query
-        name: tournament_id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TeamResponse'
-      security:
-      - Bearer: []
-      summary: Enroll team in a tournament
-      tags:
-      - teams
-  /teams/{id}/players:
-    get:
-      description: List all players of a specific team
-      parameters:
-      - description: Team ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_PlayerResponse'
-      summary: Get players of a team
-      tags:
-      - teams
-    post:
-      consumes:
-      - application/json
-      description: Add a new player to a managed team
-      parameters:
-      - description: Team ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: Player data
-        in: body
-        name: player
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PlayerResponse'
-      security:
-      - Bearer: []
-      summary: Add a player to a team
-      tags:
-      - teams
-  /teams/monitoring:
-    get:
-      description: Get a dashboard of all enrolled teams with their payment progress
-        (Admin/Staff only)
-      parameters:
-      - description: Filter by Tournament ID
-        in: query
-        name: tournament_id
-        type: integer
-      - description: Show only teams with missing payments
-        in: query
-        name: missing_only
-        type: boolean
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MonitoringTeamStatus'
-      security:
-      - Bearer: []
-      summary: Monitor enrolled teams and payments
-      tags:
-      - teams
-  /tournaments:
-    get:
-      description: Get a list of all tournaments with their teams and extra prices
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentResponse'
-      summary: Get all tournaments
-      tags:
-      - tournaments
+  /admin/tournaments:
     post:
       consumes:
       - application/json
@@ -1499,7 +1162,7 @@ paths:
       summary: Create a tournament
       tags:
       - tournaments
-  /tournaments/{id}:
+  /admin/tournaments/{id}:
     delete:
       description: Delete a tournament (Admin only)
       parameters:
@@ -1516,53 +1179,7 @@ paths:
       summary: Delete a tournament
       tags:
       - tournaments
-    get:
-      description: Get details of a single tournament
-      parameters:
-      - description: Tournament ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentResponse'
-      summary: Get tournament by ID
-      tags:
-      - tournaments
-    put:
-      consumes:
-      - application/json
-      description: Update an existing tournament (Admin/Staff only)
-      parameters:
-      - description: Tournament ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: Tournament update data
-        in: body
-        name: tournament
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentResponse'
-      security:
-      - Bearer: []
-      summary: Update a tournament
-      tags:
-      - tournaments
-  /tournaments/{id}/generate-fixtures:
+  /admin/tournaments/{id}/generate-fixtures:
     post:
       description: Automatically generate match schedule (Admin/Staff only)
       parameters:
@@ -1583,7 +1200,7 @@ paths:
       summary: Generate tournament fixtures
       tags:
       - tournaments
-  /tournaments/{id}/generate-knockout:
+  /admin/tournaments/{id}/generate-knockout:
     post:
       description: Create brackets based on group stage results (Admin/Staff only)
       parameters:
@@ -1604,25 +1221,7 @@ paths:
       summary: Generate knockout brackets
       tags:
       - tournaments
-  /tournaments/{id}/groups:
-    get:
-      description: Get all groups for a tournament
-      parameters:
-      - description: Tournament ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentGroupResponse'
-      summary: List tournament groups
-      tags:
-      - tournaments
+  /admin/tournaments/{id}/groups:
     post:
       consumes:
       - application/json
@@ -1651,7 +1250,310 @@ paths:
       summary: Create a tournament group
       tags:
       - tournaments
-  /tournaments/{id}/player-stats:
+  /login:
+    post:
+      consumes:
+      - application/json
+      description: Authenticate a user and return a JWT token
+      parameters:
+      - description: Login data
+        in: body
+        name: login
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api_handlers.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_LoginResponse'
+      summary: Login a user
+      tags:
+      - auth
+  /manager/matches/{id}/teams/{team_id}/lineup:
+    post:
+      consumes:
+      - application/json
+      description: Managers can define positions for their players in a specific match
+      parameters:
+      - description: Match ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Team ID
+        in: path
+        name: team_id
+        required: true
+        type: integer
+      - description: Lineup data
+        in: body
+        name: lineup
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.LineupRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-string'
+      security:
+      - Bearer: []
+      summary: Set player position for a match
+      tags:
+      - matches
+  /manager/payments:
+    get:
+      description: List payments based on user role
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentResponse'
+      security:
+      - Bearer: []
+      summary: List all payments
+      tags:
+      - payments
+    post:
+      consumes:
+      - application/json
+      description: Create a new payment record (Manager only)
+      parameters:
+      - description: Payment data
+        in: body
+        name: payment
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PaymentRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentResponse'
+      security:
+      - Bearer: []
+      summary: Register a payment
+      tags:
+      - payments
+  /manager/teams:
+    get:
+      description: Get all teams managed by the authenticated user
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TeamResponse'
+      security:
+      - Bearer: []
+      summary: List manager's teams
+      tags:
+      - teams
+    post:
+      consumes:
+      - application/json
+      description: Create a new team managed by the authenticated user
+      parameters:
+      - description: Team data
+        in: body
+        name: team
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TeamRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TeamResponse'
+      security:
+      - Bearer: []
+      summary: Create a team
+      tags:
+      - teams
+  /manager/teams/{id}/enroll:
+    post:
+      description: Enroll a team in a tournament. Validates payments unless 'allow_late_payment'
+        is enabled in the tournament.
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Tournament ID
+        in: query
+        name: tournament_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TeamResponse'
+      security:
+      - Bearer: []
+      summary: Enroll team in a tournament
+      tags:
+      - teams
+  /manager/teams/{id}/players:
+    post:
+      consumes:
+      - application/json
+      description: Add a new player to a managed team
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Player data
+        in: body
+        name: player
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PlayerResponse'
+      security:
+      - Bearer: []
+      summary: Add a player to a team
+      tags:
+      - teams
+  /public/fields:
+    get:
+      description: Get all registered venues
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_FieldResponse'
+      summary: List all fields
+      tags:
+      - fields
+  /public/matches/{id}:
+    get:
+      description: Get full details of a match including events and lineups
+      parameters:
+      - description: Match ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchDetailsResponse'
+      summary: Get match details
+      tags:
+      - matches
+  /public/settings/app:
+    get:
+      description: Get branding, logo and currency settings
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_SettingAppPublicResponse'
+      summary: Get public application configuration
+      tags:
+      - settings
+  /public/teams/{id}/players:
+    get:
+      description: List all players of a specific team
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_PlayerResponse'
+      summary: Get players of a team
+      tags:
+      - teams
+  /public/tournaments:
+    get:
+      description: Get a list of all tournaments with their teams and extra prices
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentResponse'
+      summary: Get all tournaments
+      tags:
+      - tournaments
+  /public/tournaments/{id}:
+    get:
+      description: Get details of a single tournament
+      parameters:
+      - description: Tournament ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentResponse'
+      summary: Get tournament by ID
+      tags:
+      - tournaments
+  /public/tournaments/{id}/groups:
+    get:
+      description: Get all groups for a tournament
+      parameters:
+      - description: Tournament ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentGroupResponse'
+      summary: List tournament groups
+      tags:
+      - tournaments
+  /public/tournaments/{id}/player-stats:
     get:
       description: Get top scorers and card leaders for a tournament
       parameters:
@@ -1670,7 +1572,7 @@ paths:
       summary: Get player statistics
       tags:
       - tournaments
-  /tournaments/{id}/standings:
+  /public/tournaments/{id}/standings:
     get:
       description: Calculate and return the standings table for a tournament
       parameters:
@@ -1687,6 +1589,169 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_StandingsResponse'
       summary: Get tournament standings
+      tags:
+      - tournaments
+  /register:
+    post:
+      consumes:
+      - application/json
+      description: Register a new user with name, email, password and role
+      parameters:
+      - description: Register data
+        in: body
+        name: register
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api_handlers.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_UserResponse'
+      summary: Register a new user
+      tags:
+      - auth
+  /staff/matches/{id}:
+    patch:
+      consumes:
+      - application/json
+      description: Update score, status, or times (Staff/Admin only)
+      parameters:
+      - description: Match ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Update data
+        in: body
+        name: match
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchResponse'
+      security:
+      - Bearer: []
+      summary: Update match details
+      tags:
+      - matches
+  /staff/matches/{id}/events:
+    post:
+      consumes:
+      - application/json
+      description: Register a goal, card, foul or fine (Staff only)
+      parameters:
+      - description: Match ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Event data
+        in: body
+        name: event
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchEventRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchEventResponse'
+      security:
+      - Bearer: []
+      summary: Register a match event
+      tags:
+      - matches
+  /staff/payments/{id}/status:
+    put:
+      consumes:
+      - application/json
+      description: Update the status of a payment (Admin/Staff only)
+      parameters:
+      - description: Payment ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Status update
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api_handlers.UpdatePaymentStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentResponse'
+      security:
+      - Bearer: []
+      summary: Update payment status
+      tags:
+      - payments
+  /staff/teams/monitoring:
+    get:
+      description: Get a dashboard of all enrolled teams with their payment progress
+        (Admin/Staff only)
+      parameters:
+      - description: Filter by Tournament ID
+        in: query
+        name: tournament_id
+        type: integer
+      - description: Show only teams with missing payments
+        in: query
+        name: missing_only
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MonitoringTeamStatus'
+      security:
+      - Bearer: []
+      summary: Monitor enrolled teams and payments
+      tags:
+      - teams
+  /staff/tournaments/{id}:
+    put:
+      consumes:
+      - application/json
+      description: Update an existing tournament (Admin/Staff only)
+      parameters:
+      - description: Tournament ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Tournament update data
+        in: body
+        name: tournament
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentResponse'
+      security:
+      - Bearer: []
+      summary: Update a tournament
       tags:
       - tournaments
 securityDefinitions:

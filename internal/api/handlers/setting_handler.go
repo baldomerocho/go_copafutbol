@@ -19,7 +19,7 @@ type SettingHandler struct{}
 // @Produce  json
 // @Success 200 {object} dtos.BaseResponse[[]dtos.SettingResponse]
 // @Security Bearer
-// @Router /settings [get]
+// @Router /admin/settings [get]
 func (h *SettingHandler) GetAll(c echo.Context) error {
 	var settings []models.Setting
 	if err := db.DB.Find(&settings).Error; err != nil {
@@ -28,6 +28,15 @@ func (h *SettingHandler) GetAll(c echo.Context) error {
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToSettingResponseList(settings), "Settings fetched successfully", nil))
 }
 
+// GetByKey godoc
+// @Summary Get setting detail
+// @Description Get specific configuration (Admin only)
+// @Tags settings
+// @Produce  json
+// @Param key path string true "Setting key"
+// @Success 200 {object} dtos.BaseResponse[dtos.SettingResponse]
+// @Security Bearer
+// @Router /admin/settings/{key} [get]
 func (h *SettingHandler) GetByKey(c echo.Context) error {
 	key := c.Param("key")
 	var setting models.Setting
@@ -42,8 +51,8 @@ func (h *SettingHandler) GetByKey(c echo.Context) error {
 // @Description Get branding, logo and currency settings
 // @Tags settings
 // @Produce  json
-// @Success 200 {object} dtos.BaseResponse[dtos.SettingResponse]
-// @Router /settings/app [get]
+// @Success 200 {object} dtos.BaseResponse[dtos.SettingAppPublicResponse]
+// @Router /public/settings/app [get]
 func (h *SettingHandler) GetAppConfig(c echo.Context) error {
 	var setting models.Setting
 	// Using hardcoded key to ensure public access is restricted to 'app'
@@ -62,7 +71,7 @@ func (h *SettingHandler) GetAppConfig(c echo.Context) error {
 // @Param setting body dtos.SettingRequest true "Setting data"
 // @Success 200 {object} dtos.BaseResponse[dtos.SettingResponse]
 // @Security Bearer
-// @Router /settings [post]
+// @Router /admin/settings [post]
 func (h *SettingHandler) Upsert(c echo.Context) error {
 	req := new(dtos.SettingRequest)
 	if err := c.Bind(req); err != nil {

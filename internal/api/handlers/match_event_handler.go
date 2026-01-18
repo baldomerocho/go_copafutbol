@@ -25,7 +25,7 @@ type MatchEventHandler struct{}
 // @Param event body dtos.MatchEventRequest true "Event data"
 // @Success 201 {object} dtos.BaseResponse[dtos.MatchEventResponse]
 // @Security Bearer
-// @Router /matches/{id}/events [post]
+// @Router /staff/matches/{id}/events [post]
 func (h *MatchEventHandler) Create(c echo.Context) error {
 	matchID := c.Param("id")
 	req := new(dtos.MatchEventRequest)
