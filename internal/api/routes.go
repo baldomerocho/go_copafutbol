@@ -21,6 +21,7 @@ func RegisterRoutes(e *echo.Echo) {
 	groupHandler := &handlers.GroupHandler{}
 	fieldHandler := &handlers.FieldHandler{}
 	settingHandler := &handlers.SettingHandler{}
+	userHandler := &handlers.UserHandler{}
 
 	e.GET("/swagger/*", echoSwagger.WrapHandler)
 
@@ -49,6 +50,10 @@ func RegisterRoutes(e *echo.Echo) {
 	protected := e.Group("")
 	protected.Use(middleware.JWTMiddleware)
 
+	protected.GET("/profile", userHandler.GetProfile)
+	protected.PUT("/profile", userHandler.UpdateProfile)
+	protected.PUT("/profile/password", userHandler.UpdatePassword)
+
 	// --- Manager Routes (/manager) ---
 	// Roles: Manager, Staff, Admin
 	manager := protected.Group("/manager")
@@ -57,8 +62,10 @@ func RegisterRoutes(e *echo.Echo) {
 		manager.GET("/teams", teamHandler.GetAll)
 		manager.GET("/teams/:id", teamHandler.GetByID)
 		manager.POST("/teams", teamHandler.Create)
+		manager.PUT("/teams/:id", teamHandler.Update)
 		manager.POST("/teams/:id/enroll", teamHandler.Enroll)
 		manager.POST("/teams/:id/players", teamHandler.AddPlayer)
+		manager.DELETE("/teams/:id/players/:player_id", teamHandler.RemovePlayer)
 		manager.POST("/payments", paymentHandler.Create)
 		manager.GET("/payments", paymentHandler.GetAll)
 		manager.GET("/payments/:id", paymentHandler.GetByID)
@@ -79,9 +86,16 @@ func RegisterRoutes(e *echo.Echo) {
 		staff.PUT("/tournaments/:id", tournamentHandler.Update)
 		staff.GET("/teams", teamHandler.GetAll)
 		staff.GET("/teams/:id", teamHandler.GetByID)
+		staff.POST("/teams/:id/players", teamHandler.AddPlayer)
+		staff.DELETE("/teams/:id/players/:player_id", teamHandler.RemovePlayer)
 		staff.PATCH("/matches/:id", matchHandler.Update)
 		staff.POST("/matches", matchHandler.Create)
 		staff.POST("/matches/:id/events", eventHandler.Create)
+		staff.GET("/managers", userHandler.GetAll)
+		staff.POST("/managers", userHandler.Create)
+		staff.GET("/managers/:id", userHandler.GetByID)
+		staff.PUT("/managers/:id", userHandler.Update)
+		staff.DELETE("/managers/:id", userHandler.Delete)
 	}
 
 	// --- Admin Routes (/admin) ---
@@ -102,8 +116,12 @@ func RegisterRoutes(e *echo.Echo) {
 		admin.POST("/tournaments/:id/generate-knockout", matchHandler.GenerateKnockout)
 		admin.POST("/tournaments/:id/groups", groupHandler.Create)
 		admin.GET("/teams", teamHandler.GetAll)
+		admin.POST("/teams", teamHandler.Create)
 		admin.GET("/teams/:id", teamHandler.GetByID)
 		admin.PUT("/teams/:id", teamHandler.Update)
+		admin.DELETE("/teams/:id", teamHandler.Delete)
+		admin.POST("/teams/:id/players", teamHandler.AddPlayer)
+		admin.DELETE("/teams/:id/players/:player_id", teamHandler.RemovePlayer)
 		admin.POST("/fields", fieldHandler.Create)
 		admin.GET("/audit-logs", auditHandler.GetAll)
 		admin.GET("/settings", settingHandler.GetAll)
@@ -112,5 +130,10 @@ func RegisterRoutes(e *echo.Echo) {
 		admin.POST("/matches", matchHandler.Create)
 		admin.POST("/matches/:id/events", eventHandler.Create)
 		admin.PATCH("/matches/:id", matchHandler.Update)
+		admin.GET("/users", userHandler.GetAll)
+		admin.POST("/users", userHandler.Create)
+		admin.GET("/users/:id", userHandler.GetByID)
+		admin.PUT("/users/:id", userHandler.Update)
+		admin.DELETE("/users/:id", userHandler.Delete)
 	}
 }

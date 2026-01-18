@@ -14,6 +14,34 @@ type UserResponse struct {
 	Role  models.UserRole `json:"role" example:"manager"`
 }
 
+type UserCreateRequest struct {
+	Name     string          `json:"name" example:"John Doe" validate:"required"`
+	Email    string          `json:"email" example:"john@example.com" validate:"required,email"`
+	Password string          `json:"password" example:"secret123" validate:"required,min=6"`
+	Role     models.UserRole `json:"role" example:"manager" validate:"required"`
+}
+
+type UserUpdateRequest struct {
+	Name     string           `json:"name" example:"John Doe"`
+	Email    string           `json:"email" example:"john@example.com"`
+	Password string           `json:"password" example:"secret123"`
+	Role     *models.UserRole `json:"role" example:"manager"`
+}
+
+type UserUpdateProfileRequest struct {
+	Name  string `json:"name" example:"John Doe"`
+	Email string `json:"email" example:"john@example.com"`
+}
+
+type UserUpdatePasswordRequest struct {
+	CurrentPassword string `json:"current_password" example:"oldsecret123" validate:"required"`
+	NewPassword     string `json:"new_password" example:"newsecret123" validate:"required,min=6"`
+}
+
+type UserUpdateRoleRequest struct {
+	Role models.UserRole `json:"role" example:"manager"`
+}
+
 // Auth DTOs
 type LoginResponse struct {
 	User  UserResponse `json:"user"`
@@ -76,16 +104,21 @@ type TournamentExtraPriceResponse struct {
 
 // Team DTOs
 type TeamRequest struct {
-	Name string `json:"name" example:"Real Madrid CF" validate:"required"`
+	Name         string `json:"name" example:"Real Madrid CF" validate:"required"`
+	TournamentID *uint  `json:"tournament_id,omitempty" example:"1"`
+	ManagerID    uint   `json:"manager_id" example:"1" validate:"required"`
 }
 
 type TeamResponse struct {
-	ID           uint          `json:"id" example:"1"`
-	Name         string        `json:"name" example:"Real Madrid CF"`
-	ManagerID    uint          `json:"manager_id" example:"1"`
-	TournamentID *uint         `json:"tournament_id,omitempty" example:"1"`
-	Manager      *UserResponse `json:"manager,omitempty"`
-	CreatedAt    time.Time     `json:"created_at"`
+	ID           uint             `json:"id" example:"1"`
+	Name         string           `json:"name" example:"Real Madrid CF"`
+	ManagerID    uint             `json:"manager_id" example:"1"`
+	TournamentID *uint            `json:"tournament_id,omitempty" example:"1"`
+	Manager      *UserResponse    `json:"manager,omitempty"`
+	CreatedAt    time.Time        `json:"created_at"`
+	UpdatedAt    time.Time        `json:"updated_at"`
+	Players      []PlayerResponse `json:"players"`
+	Tournament   SimpleRelation   `json:"tournament,omitempty"`
 }
 
 // Player DTOs

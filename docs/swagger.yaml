@@ -726,10 +726,17 @@ definitions:
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.TeamRequest:
     properties:
+      manager_id:
+        example: 1
+        type: integer
       name:
         example: Real Madrid CF
         type: string
+      tournament_id:
+        example: 1
+        type: integer
     required:
+    - manager_id
     - name
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.TeamResponse:

@@ -2488,12 +2488,21 @@ const docTemplate = `{
         "github_com_baldomerocho_copafutbol_internal_api_dtos.TeamRequest": {
             "type": "object",
             "required": [
+                "manager_id",
                 "name"
             ],
             "properties": {
+                "manager_id": {
+                    "type": "integer",
+                    "example": 1
+                },
                 "name": {
                     "type": "string",
                     "example": "Real Madrid CF"
+                },
+                "tournament_id": {
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },

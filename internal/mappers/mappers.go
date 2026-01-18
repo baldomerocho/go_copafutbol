@@ -17,6 +17,14 @@ func ToUserResponse(user models.User) dtos.UserResponse {
 	}
 }
 
+func ToUserResponseList(users []models.User) []dtos.UserResponse {
+	res := make([]dtos.UserResponse, len(users))
+	for i, u := range users {
+		res[i] = ToUserResponse(u)
+	}
+	return res
+}
+
 // Tournament Mappers
 func ToTournamentModel(req dtos.TournamentRequest) models.Tournament {
 	extraPrices := make([]models.TournamentExtraPrice, len(req.ExtraPrices))
@@ -90,7 +98,9 @@ func ToTournamentResponseList(tournaments []models.Tournament) []dtos.Tournament
 // Team Mappers
 func ToTeamModel(req dtos.TeamRequest) models.Team {
 	return models.Team{
-		Name: req.Name,
+		Name:         req.Name,
+		ManagerID:    req.ManagerID,
+		TournamentID: req.TournamentID,
 	}
 }
 
@@ -114,6 +124,9 @@ func ToTeamResponse(team models.Team) dtos.TeamResponse {
 		TournamentID: team.TournamentID,
 		Manager:      manager,
 		CreatedAt:    team.CreatedAt,
+		UpdatedAt:    team.UpdatedAt,
+		Players:      ToPlayerResponseList(team.Players),
+		Tournament:   ToSimpleRelation(team.Tournament),
 	}
 }
 

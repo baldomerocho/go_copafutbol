@@ -26,6 +26,7 @@ type TeamHandler struct{}
 func (h *TeamHandler) Create(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
+	role := models.UserRole(userClaims["role"].(string))
 
 	req := new(dtos.TeamRequest)
 	if err := c.Bind(req); err != nil {
@@ -33,9 +34,15 @@ func (h *TeamHandler) Create(c echo.Context) error {
 	}
 
 	team := mappers.ToTeamModel(*req)
-	team.ManagerID = userID
-	if err := db.DB.Create(&team).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not create team", nil))
+	if role == models.RoleManager {
+		team.ManagerID = userID
+		if err := db.DB.Create(&team).Error; err != nil {
+			return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not create team", nil))
+		}
+	} else {
+		if err := db.DB.Create(&team).Error; err != nil {
+			return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not create team", nil))
+		}
 	}
 
 	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToTeamResponse(team), "Team created successfully", nil))
@@ -168,9 +175,16 @@ func (h *TeamHandler) AddPlayer(c echo.Context) error {
 	// Verify ownership
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
+	role := models.UserRole(userClaims["role"].(string))
 	var team models.Team
-	if err := db.DB.First(&team, teamID).Error; err != nil || team.ManagerID != userID {
-		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
+	if role == models.RoleManager {
+		if err := db.DB.Where("id = ? AND manager_id = ?", teamID, userID).First(&team).Error; err != nil {
+			return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
+		}
+	} else {
+		if err := db.DB.First(&team, teamID).Error; err != nil {
+			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
+		}
 	}
 
 	player := mappers.ToPlayerModel(*req)
@@ -199,7 +213,7 @@ func (h *TeamHandler) GetPlayers(c echo.Context) error {
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPlayerResponseList(players), "Players fetched successfully", nil))
 }
 
-// GetAllMyTeams godoc
+// GetAll godoc
 // @Summary List manager's teams
 // @Description Get all teams managed by the authenticated user
 // @Tags teams
@@ -210,15 +224,15 @@ func (h *TeamHandler) GetPlayers(c echo.Context) error {
 func (h *TeamHandler) GetAll(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
-	role := userClaims["role"].(string)
+	role := models.UserRole(userClaims["role"].(string))
 
 	var teams []models.Team
-	if role == "manager" {
-		if err := db.DB.Where("manager_id = ?", userID).Find(&teams).Error; err != nil {
+	if role == models.RoleManager {
+		if err := db.DB.Preload("Manager").Preload("Tournament").Preload("Players").Where("manager_id = ?", userID).Find(&teams).Error; err != nil {
 			return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch your teams", nil))
 		}
 	} else {
-		if err := db.DB.Find(&teams).Error; err != nil {
+		if err := db.DB.Preload("Manager").Preload("Tournament").Preload("Players").Find(&teams).Error; err != nil {
 			return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch teams", nil))
 		}
 	}
@@ -235,15 +249,17 @@ func (h *TeamHandler) GetAll(c echo.Context) error {
 // @Success 200 {object} dtos.BaseResponse[dtos.TeamResponse]
 // @Router /public/teams/{id} [get]
 func (h *TeamHandler) GetByID(c echo.Context) error {
+	userClaims := c.Get("user").(jwt.MapClaims)
+	userID := uint(userClaims["user_id"].(float64))
 	teamID := c.Param("id")
-	role := c.Get("role").(string)
+	role := models.UserRole(userClaims["role"].(string))
 	var team models.Team
-	if role == "manager" {
-		if err := db.DB.Where("id = ? AND manager_id = ?", teamID, c.Get("user").(jwt.MapClaims)["user_id"]).First(&team).Error; err != nil {
+	if role == models.RoleManager {
+		if err := db.DB.Preload("Manager").Preload("Tournament").Preload("Players").Where("id = ? AND manager_id = ?", teamID, userID).First(&team).Error; err != nil {
 			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
 		}
 	} else {
-		if err := db.DB.First(&team, teamID).Error; err != nil {
+		if err := db.DB.Preload("Manager").Preload("Tournament").Preload("Players").First(&team, teamID).Error; err != nil {
 			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
 		}
 	}
@@ -270,9 +286,9 @@ func (h *TeamHandler) Update(c echo.Context) error {
 	// Verify ownership
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
-	role := c.Get("role").(string)
+	role := models.UserRole(userClaims["role"].(string))
 	var team models.Team
-	if role == "manager" {
+	if role == models.RoleManager {
 		if err := db.DB.Where("id = ? AND manager_id = ?", teamID, userID).First(&team).Error; err != nil {
 			return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
 		}
@@ -282,9 +298,91 @@ func (h *TeamHandler) Update(c echo.Context) error {
 		}
 	}
 
+	team.Name = req.Name
+	if role == models.RoleAdmin || role == models.RoleStaff {
+		team.TournamentID = req.TournamentID
+		team.ManagerID = req.ManagerID
+	}
+
 	if err := db.DB.Save(&team).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not update team", nil))
 	}
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponse(team), "Team updated successfully", nil))
+}
+
+// Delete godoc
+// @Summary Delete a team
+// @Description Delete a specific team by ID
+// @Tags teams
+// @Produce  json
+// @Param id path int true "Team ID"
+// @Success 200 {object} dtos.BaseResponse[dtos.TeamResponse]
+// @Security Bearer
+// @Router /manager/teams/{id} [delete]
+func (h *TeamHandler) Delete(c echo.Context) error {
+	teamID := c.Param("id")
+	userClaims := c.Get("user").(jwt.MapClaims)
+	userID := uint(userClaims["user_id"].(float64))
+	role := models.UserRole(userClaims["role"].(string))
+	var team models.Team
+	if role == models.RoleManager {
+		if err := db.DB.Where("id = ? AND manager_id = ?", teamID, userID).First(&team).Error; err != nil {
+			return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
+		}
+	} else {
+		if err := db.DB.First(&team, teamID).Error; err != nil {
+			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
+		}
+	}
+
+	if err := db.DB.Delete(&team).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not delete team", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponse(team), "Team deleted successfully", nil))
+}
+
+// RemovePlayer godoc
+// @Summary Remove a player from a team
+// @Description Remove a specific player from a team
+// @Tags teams
+// @Produce  json
+// @Param id path int true "Team ID"
+// @Param player_id path int true "Player ID"
+// @Success 200 {object} dtos.BaseResponse[dtos.PlayerResponse]
+// @Security Bearer
+// @Router /manager/teams/{id}/players/{player_id} [delete]
+func (h *TeamHandler) RemovePlayer(c echo.Context) error {
+	teamID := c.Param("id")
+	playerID := c.Param("player_id")
+	userClaims := c.Get("user").(jwt.MapClaims)
+	userID := uint(userClaims["user_id"].(float64))
+	role := models.UserRole(userClaims["role"].(string))
+
+	var team models.Team
+	if role == models.RoleManager {
+		if err := db.DB.Where("id = ? AND manager_id = ?", teamID, userID).First(&team).Error; err != nil {
+			return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
+		}
+	} else {
+		if err := db.DB.First(&team, teamID).Error; err != nil {
+			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
+		}
+	}
+
+	var player models.Player
+	if err := db.DB.First(&player, playerID).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Player not found", nil))
+	}
+
+	if player.TeamID != team.ID {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Player not found in this team", nil))
+	}
+
+	if err := db.DB.Delete(&player).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not remove player", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPlayerResponse(player), "Player removed successfully", nil))
 }
