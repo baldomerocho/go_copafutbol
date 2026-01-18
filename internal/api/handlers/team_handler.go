@@ -207,14 +207,84 @@ func (h *TeamHandler) GetPlayers(c echo.Context) error {
 // @Success 200 {object} dtos.BaseResponse[[]dtos.TeamResponse]
 // @Security Bearer
 // @Router /manager/teams [get]
-func (h *TeamHandler) GetAllMyTeams(c echo.Context) error {
+func (h *TeamHandler) GetAll(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
+	role := userClaims["role"].(string)
 
 	var teams []models.Team
-	if err := db.DB.Where("manager_id = ?", userID).Find(&teams).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch your teams", nil))
+	if role == "manager" {
+		if err := db.DB.Where("manager_id = ?", userID).Find(&teams).Error; err != nil {
+			return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch your teams", nil))
+		}
+	} else {
+		if err := db.DB.Find(&teams).Error; err != nil {
+			return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch teams", nil))
+		}
 	}
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponseList(teams), "Teams fetched successfully", nil))
+}
+
+// GetByID godoc
+// @Summary Get team by ID
+// @Description Get a specific team by ID
+// @Tags teams
+// @Produce  json
+// @Param id path int true "Team ID"
+// @Success 200 {object} dtos.BaseResponse[dtos.TeamResponse]
+// @Router /public/teams/{id} [get]
+func (h *TeamHandler) GetByID(c echo.Context) error {
+	teamID := c.Param("id")
+	role := c.Get("role").(string)
+	var team models.Team
+	if role == "manager" {
+		if err := db.DB.Where("id = ? AND manager_id = ?", teamID, c.Get("user").(jwt.MapClaims)["user_id"]).First(&team).Error; err != nil {
+			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
+		}
+	} else {
+		if err := db.DB.First(&team, teamID).Error; err != nil {
+			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
+		}
+	}
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponse(team), "Team fetched successfully", nil))
+}
+
+// Update godoc
+// @Summary Update a team
+// @Description Update a specific team by ID
+// @Tags teams
+// @Produce  json
+// @Param id path int true "Team ID"
+// @Param team body dtos.TeamRequest true "Team data"
+// @Success 200 {object} dtos.BaseResponse[dtos.TeamResponse]
+// @Security Bearer
+// @Router /manager/teams/{id} [put]
+func (h *TeamHandler) Update(c echo.Context) error {
+	teamID := c.Param("id")
+	req := new(dtos.TeamRequest)
+	if err := c.Bind(req); err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
+	}
+
+	// Verify ownership
+	userClaims := c.Get("user").(jwt.MapClaims)
+	userID := uint(userClaims["user_id"].(float64))
+	role := c.Get("role").(string)
+	var team models.Team
+	if role == "manager" {
+		if err := db.DB.Where("id = ? AND manager_id = ?", teamID, userID).First(&team).Error; err != nil {
+			return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
+		}
+	} else {
+		if err := db.DB.First(&team, teamID).Error; err != nil {
+			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
+		}
+	}
+
+	if err := db.DB.Save(&team).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not update team", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponse(team), "Team updated successfully", nil))
 }

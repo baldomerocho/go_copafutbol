@@ -1,6 +1,8 @@
 package mappers
 
 import (
+	"encoding/json"
+
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/models"
 )
@@ -92,6 +94,13 @@ func ToTeamModel(req dtos.TeamRequest) models.Team {
 	}
 }
 
+func ToSimpleRelation(item any) dtos.SimpleRelation {
+	var res dtos.SimpleRelation
+	b, _ := json.Marshal(item)
+	json.Unmarshal(b, &res)
+	return res
+}
+
 func ToTeamResponse(team models.Team) dtos.TeamResponse {
 	var manager *dtos.UserResponse
 	if team.Manager.ID != 0 {
@@ -166,6 +175,8 @@ func ToPaymentResponse(payment models.Payment) dtos.PaymentResponse {
 		Type:         payment.Type,
 		MatchEventID: payment.MatchEventID,
 		CreatedAt:    payment.CreatedAt,
+		Team:         ToSimpleRelation(payment.Team),
+		Tournament:   ToSimpleRelation(payment.Tournament),
 	}
 }
 
@@ -363,8 +374,10 @@ func ToSettingResponse(setting models.Setting) dtos.SettingResponse {
 }
 
 func ToSettingAppPublicResponse(setting models.Setting) dtos.SettingAppPublicResponse {
+	var metadata map[string]interface{}
+	json.Unmarshal([]byte(setting.Metadata), &metadata)
 	return dtos.SettingAppPublicResponse{
-		Metadata: setting.Metadata,
+		Metadata: metadata,
 	}
 }
 

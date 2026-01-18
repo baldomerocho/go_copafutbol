@@ -28,7 +28,7 @@ type MatchHandler struct{}
 // @Param match body dtos.MatchRequest true "Match data"
 // @Success 201 {object} dtos.BaseResponse[dtos.MatchResponse]
 // @Security Bearer
-// @Router /admin/matches [post]
+// @Router /staff/matches [post]
 func (h *MatchHandler) Create(c echo.Context) error {
 	req := new(dtos.MatchRequest)
 	if err := c.Bind(req); err != nil {
@@ -94,6 +94,39 @@ func (h *MatchHandler) Update(c echo.Context) error {
 
 	db.DB.Save(&match)
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToMatchResponse(match), "Match updated successfully", nil))
+}
+
+// GetAll godoc
+// @Summary List matches
+// @Description Get a list of matches with optional filters
+// @Tags matches
+// @Produce  json
+// @Param tournament_id query int false "Tournament ID"
+// @Param team_id query int false "Team ID"
+// @Success 200 {object} dtos.BaseResponse[[]dtos.MatchResponse]
+// @Router /public/matches [get]
+func (h *MatchHandler) GetAll(c echo.Context) error {
+	tournamentID := c.QueryParam("tournament_id")
+	if tournamentID == "" {
+		tournamentID = c.Param("id")
+	}
+	teamID := c.QueryParam("team_id")
+
+	var matches []models.Match
+	query := db.DB.Preload("HomeTeam").Preload("AwayTeam").Preload("Field")
+
+	if tournamentID != "" {
+		query = query.Where("tournament_id = ?", tournamentID)
+	}
+	if teamID != "" {
+		query = query.Where("home_team_id = ? OR away_team_id = ?", teamID, teamID)
+	}
+
+	if err := query.Find(&matches).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch matches", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToMatchResponseList(matches), "Matches fetched successfully", nil))
 }
 
 // GetByID godoc

@@ -123,6 +123,8 @@ type PaymentResponse struct {
 	Type         models.PaymentType   `json:"type" example:"enrollment"`
 	MatchEventID *uint                `json:"match_event_id,omitempty"`
 	CreatedAt    time.Time            `json:"created_at"`
+	Team         SimpleRelation       `json:"team"`
+	Tournament   SimpleRelation       `json:"tournament"`
 }
 
 // Monitoring DTOs
@@ -296,7 +298,7 @@ type SettingResponse struct {
 }
 
 type SettingAppPublicResponse struct {
-	Metadata string `json:"metadata"`
+	Metadata map[string]interface{} `json:"metadata"`
 }
 
 // Group DTOs
@@ -316,4 +318,9 @@ type AuditLogResponse struct {
 	OldValue  string    `json:"old_value"`
 	NewValue  string    `json:"new_value"`
 	Timestamp time.Time `json:"timestamp"`
+}
+
+type SimpleRelation struct {
+	ID   uint   `json:"id"`
+	Name string `json:"name"`
 }

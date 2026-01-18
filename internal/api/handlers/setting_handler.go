@@ -62,6 +62,22 @@ func (h *SettingHandler) GetAppConfig(c echo.Context) error {
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToSettingAppPublicResponse(setting), "App configuration fetched successfully", nil))
 }
 
+// GetCatalogs godoc
+// @Summary Get public application configuration
+// @Description Get branding, logo and currency settings
+// @Tags settings
+// @Produce  json
+// @Success 200 {object} dtos.BaseResponse[dtos.SettingAppPublicResponse]
+// @Router /public/settings/catalogs [get]
+func (h *SettingHandler) GetCatalogs(c echo.Context) error {
+	var setting models.Setting
+	// Using hardcoded key to ensure public access is restricted to 'app'
+	if err := db.DB.Where("key = ?", "catalogs").First(&setting).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "System not yet configured. Please contact admin.", nil))
+	}
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToSettingAppPublicResponse(setting), "App configuration fetched successfully", nil))
+}
+
 // Upsert godoc
 // @Summary Create or update a setting
 // @Description Create or update a system configuration (Admin only)

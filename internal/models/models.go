@@ -139,7 +139,9 @@ type Payment struct {
 	gorm.Model
 	ManagerID    uint          `json:"manager_id" example:"1"`
 	TeamID       uint          `json:"team_id" example:"1"`
+	Team         Team          `json:"team"`
 	TournamentID uint          `json:"tournament_id" example:"1"`
+	Tournament   Tournament    `json:"tournament"`
 	MatchEventID *uint         `json:"match_event_id,omitempty"`
 	Amount       float64       `json:"amount" example:"150.0"`
 	ExternalID   string        `json:"external_id" example:"PAY-123456"` // Reference ID from payment gateway

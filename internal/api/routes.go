@@ -36,10 +36,13 @@ func RegisterRoutes(e *echo.Echo) {
 		public.GET("/tournaments/:id/standings", matchHandler.GetStandings)
 		public.GET("/tournaments/:id/player-stats", matchHandler.GetPlayerStats)
 		public.GET("/tournaments/:id/groups", groupHandler.List)
+		public.GET("/tournaments/:id/matches", matchHandler.GetAll)
+		public.GET("/matches", matchHandler.GetAll)
 		public.GET("/matches/:id", matchHandler.GetByID)
 		public.GET("/teams/:id/players", teamHandler.GetPlayers)
 		public.GET("/fields", fieldHandler.GetAll)
 		public.GET("/settings/app", settingHandler.GetAppConfig)
+		public.GET("/settings/catalogs", settingHandler.GetCatalogs)
 	}
 
 	// Protected Base Group
@@ -51,12 +54,14 @@ func RegisterRoutes(e *echo.Echo) {
 	manager := protected.Group("/manager")
 	manager.Use(middleware.RoleMiddleware(models.RoleManager, models.RoleStaff, models.RoleAdmin))
 	{
-		manager.GET("/teams", teamHandler.GetAllMyTeams)
+		manager.GET("/teams", teamHandler.GetAll)
+		manager.GET("/teams/:id", teamHandler.GetByID)
 		manager.POST("/teams", teamHandler.Create)
 		manager.POST("/teams/:id/enroll", teamHandler.Enroll)
 		manager.POST("/teams/:id/players", teamHandler.AddPlayer)
 		manager.POST("/payments", paymentHandler.Create)
 		manager.GET("/payments", paymentHandler.GetAll)
+		manager.GET("/payments/:id", paymentHandler.GetByID)
 		manager.POST("/matches/:id/teams/:team_id/lineup", lineupHandler.SetPosition)
 	}
 
@@ -65,10 +70,17 @@ func RegisterRoutes(e *echo.Echo) {
 	staff := protected.Group("/staff")
 	staff.Use(middleware.RoleMiddleware(models.RoleStaff, models.RoleAdmin))
 	{
+		staff.GET("/payments", paymentHandler.GetAll)
+		staff.GET("/payments/:id", paymentHandler.GetByID)
+		staff.PUT("/payments/:id", paymentHandler.Update)
+		staff.PATCH("/payments/:id/status", paymentHandler.UpdateStatus)
+		staff.POST("/payments", paymentHandler.Create)
+		staff.DELETE("/payments/:id", paymentHandler.Delete)
 		staff.PUT("/tournaments/:id", tournamentHandler.Update)
-		staff.PUT("/payments/:id/status", paymentHandler.UpdateStatus)
-		staff.GET("/teams/monitoring", teamHandler.GetMonitoring)
+		staff.GET("/teams", teamHandler.GetAll)
+		staff.GET("/teams/:id", teamHandler.GetByID)
 		staff.PATCH("/matches/:id", matchHandler.Update)
+		staff.POST("/matches", matchHandler.Create)
 		staff.POST("/matches/:id/events", eventHandler.Create)
 	}
 
@@ -77,16 +89,28 @@ func RegisterRoutes(e *echo.Echo) {
 	admin := protected.Group("/admin")
 	admin.Use(middleware.RoleMiddleware(models.RoleAdmin))
 	{
+		admin.GET("/payments", paymentHandler.GetAll)
+		admin.GET("/payments/:id", paymentHandler.GetByID)
+		admin.PATCH("/payments/:id/status", paymentHandler.UpdateStatus)
+		admin.POST("/payments", paymentHandler.Create)
+		admin.PUT("/payments/:id", paymentHandler.Update)
+		admin.DELETE("/payments/:id", paymentHandler.Delete)
 		admin.POST("/tournaments", tournamentHandler.Create)
 		admin.DELETE("/tournaments/:id", tournamentHandler.Delete)
-		admin.POST("/matches", matchHandler.Create)
+		admin.PUT("/tournaments/:id", tournamentHandler.Update)
 		admin.POST("/tournaments/:id/generate-fixtures", matchHandler.GenerateFixtures)
 		admin.POST("/tournaments/:id/generate-knockout", matchHandler.GenerateKnockout)
 		admin.POST("/tournaments/:id/groups", groupHandler.Create)
+		admin.GET("/teams", teamHandler.GetAll)
+		admin.GET("/teams/:id", teamHandler.GetByID)
+		admin.PUT("/teams/:id", teamHandler.Update)
 		admin.POST("/fields", fieldHandler.Create)
 		admin.GET("/audit-logs", auditHandler.GetAll)
 		admin.GET("/settings", settingHandler.GetAll)
 		admin.GET("/settings/:key", settingHandler.GetByKey)
 		admin.POST("/settings", settingHandler.Upsert)
+		admin.POST("/matches", matchHandler.Create)
+		admin.POST("/matches/:id/events", eventHandler.Create)
+		admin.PATCH("/matches/:id", matchHandler.Update)
 	}
 }

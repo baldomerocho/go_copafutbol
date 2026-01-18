@@ -12,6 +12,7 @@ import (
 	"github.com/baldomerocho/copafutbol/internal/services/notifications"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/labstack/echo/v4"
+	"gorm.io/gorm"
 )
 
 type PaymentHandler struct{}
@@ -29,14 +30,25 @@ type PaymentHandler struct{}
 func (h *PaymentHandler) Create(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
+	role := models.UserRole(userClaims["role"].(string))
 
 	req := new(dtos.PaymentRequest)
 	if err := c.Bind(req); err != nil {
 		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
+	// Verify team ownership if manager
+	var team models.Team
+	if err := db.DB.First(&team, req.TeamID).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
+	}
+
+	if role == models.RoleManager && team.ManagerID != userID {
+		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You do not have permission to register payments for this team", nil))
+	}
+
 	payment := mappers.ToPaymentModel(*req)
-	payment.ManagerID = userID
+	payment.ManagerID = team.ManagerID
 	payment.Status = models.PaymentPending
 
 	// Fetch tournament to validate deadline and capacity
@@ -104,7 +116,14 @@ func (h *PaymentHandler) GetAll(c echo.Context) error {
 		query = query.Where("manager_id = ?", userID)
 	}
 
-	if err := query.Find(&payments).Error; err != nil {
+	if err := query.
+		Preload("Team", func(db *gorm.DB) *gorm.DB {
+			return db.Select("id", "name")
+		}).
+		Preload("Tournament", func(db *gorm.DB) *gorm.DB {
+			return db.Select("id", "name")
+		}).
+		Find(&payments).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch payments", nil))
 	}
 
@@ -151,4 +170,107 @@ func (h *PaymentHandler) UpdateStatus(c echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPaymentResponse(payment), "Payment status updated successfully", nil))
+}
+
+// GetByID godoc
+// @Summary Get payment details
+// @Description Get full details of a payment (Admin/Staff only)
+// @Tags payments
+// @Produce  json
+// @Param id path int true "Payment ID"
+// @Success 200 {object} dtos.BaseResponse[dtos.PaymentResponse]
+// @Security Bearer
+// @Router /staff/payments/{id} [get]
+func (h *PaymentHandler) GetByID(c echo.Context) error {
+	id := c.Param("id")
+	userClaims := c.Get("user").(jwt.MapClaims)
+	userID := uint(userClaims["user_id"].(float64))
+	role := models.UserRole(userClaims["role"].(string))
+
+	var payment models.Payment
+	if err := db.DB.First(&payment, id).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Payment not found", nil))
+	}
+
+	// Managers can only see their own payments
+	if role == models.RoleManager && payment.ManagerID != userID {
+		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Access denied", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPaymentResponse(payment), "Payment fetched successfully", nil))
+}
+
+// Update godoc
+// @Summary Update payment details
+// @Description Update payment amount or external reference (Admin/Staff only)
+// @Tags payments
+// @Accept  json
+// @Produce  json
+// @Param id path int true "Payment ID"
+// @Param payment body dtos.PaymentRequest true "Payment data"
+// @Success 200 {object} dtos.BaseResponse[dtos.PaymentResponse]
+// @Security Bearer
+// @Router /staff/payments/{id} [put]
+func (h *PaymentHandler) Update(c echo.Context) error {
+	id := c.Param("id")
+	userClaims := c.Get("user").(jwt.MapClaims)
+	userID := uint(userClaims["user_id"].(float64))
+	role := models.UserRole(userClaims["role"].(string))
+
+	req := new(dtos.PaymentRequest)
+	if err := c.Bind(req); err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
+	}
+
+	var payment models.Payment
+	if err := db.DB.First(&payment, id).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Payment not found", nil))
+	}
+
+	// Only owners, staff or admin can update
+	if role == models.RoleManager && payment.ManagerID != userID {
+		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Access denied", nil))
+	}
+
+	// Update fields
+	payment.Amount = req.Amount
+	payment.ExternalID = req.ExternalID
+	payment.Type = req.Type
+
+	if err := db.DB.Save(&payment).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not update payment", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPaymentResponse(payment), "Payment updated successfully", nil))
+}
+
+// Delete godoc
+// @Summary Delete a payment
+// @Description Delete a payment record (Admin/Staff only)
+// @Tags payments
+// @Param id path int true "Payment ID"
+// @Success 204 "No Content"
+// @Security Bearer
+// @Router /staff/payments/{id} [delete]
+func (h *PaymentHandler) Delete(c echo.Context) error {
+	id := c.Param("id")
+	userClaims := c.Get("user").(jwt.MapClaims)
+	userID := uint(userClaims["user_id"].(float64))
+	role := models.UserRole(userClaims["role"].(string))
+
+	var payment models.Payment
+	if err := db.DB.First(&payment, id).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Payment not found", nil))
+	}
+
+	// Only owners, staff or admin can delete
+	if role == models.RoleManager && payment.ManagerID != userID {
+		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Access denied", nil))
+	}
+
+	if err := db.DB.Delete(&payment).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not delete payment", nil))
+	}
+
+	return c.NoContent(http.StatusNoContent)
 }
