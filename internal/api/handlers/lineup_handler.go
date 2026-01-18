@@ -56,5 +56,5 @@ func (h *LineupHandler) SetPosition(c echo.Context) error {
 	lineup.Position = req.Position
 	db.DB.Save(&lineup)
 
-	return c.JSON(http.StatusOK, dtos.NewResponse[string]("OK", "Position set successfully", nil))
+	return c.JSON(http.StatusOK, dtos.NewResponse("OK", "Position set successfully", nil))
 }

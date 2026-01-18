@@ -103,7 +103,7 @@ func (h *SettingHandler) Upsert(c echo.Context) error {
 			return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not create setting", nil))
 		}
 	} else {
-		setting.Metadata = req.Metadata
+		setting.Metadata = mappers.ToSettingModel(*req).Metadata
 		if err := db.DB.Save(&setting).Error; err != nil {
 			return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not update setting", nil))
 		}

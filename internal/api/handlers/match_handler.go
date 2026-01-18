@@ -217,7 +217,8 @@ func (h *MatchHandler) GetStandings(c echo.Context) error {
 		// Count Cards for Fair Play if enabled
 		if tournament.FairPlayEnabled {
 			for _, e := range m.Events {
-				if e.Type == models.EventYellowCard {
+				switch e.Type {
+				case models.EventYellowCard:
 					if e.TeamID == m.HomeTeamID {
 						home.YellowCards++
 						home.FairPlayScore -= 1 // Penalty: 1 point per yellow
@@ -225,7 +226,7 @@ func (h *MatchHandler) GetStandings(c echo.Context) error {
 						away.YellowCards++
 						away.FairPlayScore -= 1
 					}
-				} else if e.Type == models.EventRedCard {
+				case models.EventRedCard:
 					if e.TeamID == m.HomeTeamID {
 						home.RedCards++
 						home.FairPlayScore -= 3 // Penalty: 3 points per red

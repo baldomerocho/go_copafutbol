@@ -372,17 +372,23 @@ func ToLineupResponse(lineup models.MatchLineup) dtos.LineupResponse {
 }
 
 func ToSettingModel(req dtos.SettingRequest) models.Setting {
+	b, err := json.Marshal(req.Metadata)
+	if err != nil {
+		return models.Setting{}
+	}
 	return models.Setting{
 		Key:      req.Key,
-		Metadata: req.Metadata,
+		Metadata: string(b),
 	}
 }
 
 func ToSettingResponse(setting models.Setting) dtos.SettingResponse {
+	var metadata map[string]interface{}
+	json.Unmarshal([]byte(setting.Metadata), &metadata)
 	return dtos.SettingResponse{
 		ID:       setting.ID,
 		Key:      setting.Key,
-		Metadata: setting.Metadata,
+		Metadata: metadata,
 	}
 }
 

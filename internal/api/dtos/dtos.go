@@ -320,14 +320,14 @@ type PlayerStatsResponse struct {
 }
 
 type SettingRequest struct {
-	Key      string `json:"key" validate:"required" example:"app"`
-	Metadata string `json:"metadata" validate:"required" example:"{}"`
+	Key      string                 `json:"key" validate:"required" example:"app"`
+	Metadata map[string]interface{} `json:"metadata" validate:"required" example:"{}"`
 }
 
 type SettingResponse struct {
-	ID       uint   `json:"id"`
-	Key      string `json:"key"`
-	Metadata string `json:"metadata"`
+	ID       uint                   `json:"id"`
+	Key      string                 `json:"key"`
+	Metadata map[string]interface{} `json:"metadata"`
 }
 
 type SettingAppPublicResponse struct {

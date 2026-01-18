@@ -51,10 +51,11 @@ func (h *MatchEventHandler) Create(c echo.Context) error {
 		reason := ""
 		matchesCount := 1
 
-		if event.Type == models.EventRedCard {
+		switch event.Type {
+		case models.EventRedCard:
 			shouldSuspend = true
 			reason = "Red Card"
-		} else if event.Type == models.EventYellowCard {
+		case models.EventYellowCard:
 			var yellowCount int64
 			db.DB.Model(&models.MatchEvent{}).
 				Joins("join matches on matches.id = match_events.match_id").
