@@ -12,6 +12,8 @@ import (
 func RegisterRoutes(e *echo.Echo) {
 	authHandler := &handlers.AuthHandler{}
 	tournamentHandler := &handlers.TournamentHandler{}
+	teamHandler := &handlers.TeamHandler{}
+	paymentHandler := &handlers.PaymentHandler{}
 
 	e.GET("/swagger/*", echoSwagger.WrapHandler)
 
@@ -19,21 +21,32 @@ func RegisterRoutes(e *echo.Echo) {
 	e.POST("/register", authHandler.Register)
 	e.POST("/login", authHandler.Login)
 
-	api := e.Group("/api")
-
 	// Public Tournament Routes
-	api.GET("/tournaments", tournamentHandler.GetAll)
-	api.GET("/tournaments/:id", tournamentHandler.GetByID)
+	e.GET("/tournaments", tournamentHandler.GetAll)
+	e.GET("/tournaments/:id", tournamentHandler.GetByID)
 
-	// Protected Routes
-	protected := api.Group("")
+	// Public Team/Player Routes
+	e.GET("/teams/:id/players", teamHandler.GetPlayers)
+
+	// Protected Routes (All authenticated users)
+	protected := e.Group("")
 	protected.Use(middleware.JWTMiddleware)
+
+	// Manager Routes
+	managerOnly := protected.Group("")
+	managerOnly.Use(middleware.RoleMiddleware(models.RoleManager, models.RoleStaff, models.RoleAdmin))
+	managerOnly.POST("/teams", teamHandler.Create)
+	managerOnly.POST("/teams/:id/enroll", teamHandler.Enroll)
+	managerOnly.POST("/teams/:id/players", teamHandler.AddPlayer)
+	managerOnly.POST("/payments", paymentHandler.Create)
+	managerOnly.GET("/payments", paymentHandler.GetAll)
 
 	// Admin/Staff Routes
 	adminStaff := protected.Group("")
 	adminStaff.Use(middleware.RoleMiddleware(models.RoleAdmin, models.RoleStaff))
 	adminStaff.POST("/tournaments", tournamentHandler.Create)
 	adminStaff.PUT("/tournaments/:id", tournamentHandler.Update)
+	adminStaff.PUT("/payments/:id/status", paymentHandler.UpdateStatus)
 
 	// Admin Only Routes
 	adminOnly := protected.Group("")

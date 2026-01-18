@@ -28,7 +28,10 @@ func InitDB() {
 	err = DB.AutoMigrate(
 		&models.User{},
 		&models.Tournament{},
+		&models.TournamentExtraPrice{},
 		&models.Team{},
+		&models.Player{},
+		&models.Payment{},
 		&models.Match{},
 	)
 	if err != nil {

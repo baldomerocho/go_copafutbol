@@ -1,5 +1,84 @@
 basePath: /
 definitions:
+  github_com_baldomerocho_copafutbol_internal_models.Payment:
+    properties:
+      amount:
+        example: 150
+        type: number
+      createdAt:
+        type: string
+      deletedAt:
+        $ref: '#/definitions/gorm.DeletedAt'
+      external_id:
+        description: Reference ID from payment gateway
+        example: PAY-123456
+        type: string
+      id:
+        type: integer
+      manager_id:
+        example: 1
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.PaymentStatus'
+        example: approved
+      team_id:
+        example: 1
+        type: integer
+      tournament_id:
+        example: 1
+        type: integer
+      type:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.PaymentType'
+        example: enrollment
+      updatedAt:
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_models.PaymentStatus:
+    enum:
+    - pending
+    - rejected
+    - notFound
+    - failed
+    - approved
+    - refunded
+    type: string
+    x-enum-varnames:
+    - PaymentPending
+    - PaymentRejected
+    - PaymentNotFound
+    - PaymentFailed
+    - PaymentApproved
+    - PaymentRefunded
+  github_com_baldomerocho_copafutbol_internal_models.PaymentType:
+    enum:
+    - enrollment
+    - extra
+    type: string
+    x-enum-varnames:
+    - PaymentTypeEnrollment
+    - PaymentTypeExtra
+  github_com_baldomerocho_copafutbol_internal_models.Player:
+    properties:
+      createdAt:
+        type: string
+      deletedAt:
+        $ref: '#/definitions/gorm.DeletedAt'
+      id:
+        type: integer
+      name:
+        example: Cristiano Ronaldo
+        type: string
+      number:
+        example: 7
+        type: integer
+      team_id:
+        example: 1
+        type: integer
+      updatedAt:
+        type: string
+    type: object
   github_com_baldomerocho_copafutbol_internal_models.Team:
     properties:
       createdAt:
@@ -11,10 +90,19 @@ definitions:
       manager:
         $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.User'
       manager_id:
+        example: 1
         type: integer
       name:
+        example: Real Madrid CF
         type: string
+      players:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Player'
+        type: array
+      tournament:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
       tournament_id:
+        example: 1
         type: integer
       updatedAt:
         type: string
@@ -26,24 +114,57 @@ definitions:
       deletedAt:
         $ref: '#/definitions/gorm.DeletedAt'
       description:
+        example: The annual summer football tournament
         type: string
       end_date:
+        example: "2026-06-30T00:00:00Z"
         type: string
+      enrollment_price:
+        example: 150
+        type: number
+      extra_prices:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.TournamentExtraPrice'
+        type: array
       id:
         type: integer
       location:
+        example: Madrid Sports Complex
         type: string
       name:
+        example: Summer Cup 2026
         type: string
       start_date:
+        example: "2026-06-01T00:00:00Z"
         type: string
       status:
-        description: e.g., upcoming, ongoing, completed
+        description: upcoming, ongoing, completed
+        example: upcoming
         type: string
       teams:
         items:
           $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Team'
         type: array
+      updatedAt:
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_models.TournamentExtraPrice:
+    properties:
+      amount:
+        example: 25.5
+        type: number
+      createdAt:
+        type: string
+      deletedAt:
+        $ref: '#/definitions/gorm.DeletedAt'
+      id:
+        type: integer
+      name:
+        example: Uniform Fee
+        type: string
+      tournament_id:
+        example: 1
+        type: integer
       updatedAt:
         type: string
     type: object
@@ -54,13 +175,17 @@ definitions:
       deletedAt:
         $ref: '#/definitions/gorm.DeletedAt'
       email:
+        example: john@example.com
         type: string
       id:
         type: integer
       name:
+        example: John Doe
         type: string
       role:
-        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.UserRole'
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.UserRole'
+        example: manager
       updatedAt:
         type: string
     type: object
@@ -85,8 +210,10 @@ definitions:
   internal_api_handlers.LoginRequest:
     properties:
       email:
+        example: john@example.com
         type: string
       password:
+        example: secret123
         type: string
     required:
     - email
@@ -95,20 +222,34 @@ definitions:
   internal_api_handlers.RegisterRequest:
     properties:
       email:
+        example: john@example.com
         type: string
       name:
+        example: John Doe
         type: string
       password:
+        example: secret123
         minLength: 6
         type: string
       role:
-        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.UserRole'
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.UserRole'
+        example: manager
     required:
     - email
     - name
     - password
     type: object
-host: localhost:8080
+  internal_api_handlers.UpdatePaymentStatusRequest:
+    properties:
+      status:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.PaymentStatus'
+        example: approved
+    required:
+    - status
+    type: object
+host: localhost:8022
 info:
   contact:
     email: support@swagger.io
@@ -122,9 +263,223 @@ info:
   title: Tournament API
   version: "1.0"
 paths:
-  /api/tournaments:
+  /login:
+    post:
+      consumes:
+      - application/json
+      description: Authenticate user and return JWT token
+      parameters:
+      - description: Login Request
+        in: body
+        name: login
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api_handlers.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Login as a user
+      tags:
+      - auth
+  /payments:
     get:
-      description: Get a list of all tournaments with their teams
+      description: List payments based on user role
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Payment'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: List all payments
+      tags:
+      - payments
+    post:
+      consumes:
+      - application/json
+      description: Create a new payment record (Manager only)
+      parameters:
+      - description: Payment data
+        in: body
+        name: payment
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Payment'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Payment'
+      security:
+      - BearerAuth: []
+      summary: Register a payment
+      tags:
+      - payments
+  /payments/{id}/status:
+    put:
+      consumes:
+      - application/json
+      description: Update the status of a payment (Admin/Staff only)
+      parameters:
+      - description: Payment ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Status update
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api_handlers.UpdatePaymentStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Payment'
+      security:
+      - BearerAuth: []
+      summary: Update payment status
+      tags:
+      - payments
+  /register:
+    post:
+      consumes:
+      - application/json
+      description: Create a new user in the system
+      parameters:
+      - description: Register Request
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/internal_api_handlers.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.User'
+      summary: Register a new user
+      tags:
+      - auth
+  /teams:
+    post:
+      consumes:
+      - application/json
+      description: Create a new team managed by the authenticated user
+      parameters:
+      - description: Team data
+        in: body
+        name: team
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Team'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Team'
+      security:
+      - BearerAuth: []
+      summary: Create a team
+      tags:
+      - teams
+  /teams/{id}/enroll:
+    post:
+      description: Enroll a team in a tournament if all required payments are approved
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Tournament ID
+        in: query
+        name: tournament_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Team'
+      security:
+      - BearerAuth: []
+      summary: Enroll team in a tournament
+      tags:
+      - teams
+  /teams/{id}/players:
+    get:
+      description: List all players of a specific team
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Player'
+            type: array
+      summary: Get players of a team
+      tags:
+      - teams
+    post:
+      consumes:
+      - application/json
+      description: Add a new player to a managed team
+      parameters:
+      - description: Team ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Player data
+        in: body
+        name: player
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Player'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Player'
+      security:
+      - BearerAuth: []
+      summary: Add a player to a team
+      tags:
+      - teams
+  /tournaments:
+    get:
+      description: Get a list of all tournaments with their teams and extra prices
       produces:
       - application/json
       responses:
@@ -156,11 +511,11 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
       security:
-      - ApiKeyAuth: []
+      - BearerAuth: []
       summary: Create a tournament
       tags:
       - tournaments
-  /api/tournaments/{id}:
+  /tournaments/{id}:
     delete:
       description: Delete a tournament (Admin only)
       parameters:
@@ -173,7 +528,7 @@ paths:
         "204":
           description: No Content
       security:
-      - ApiKeyAuth: []
+      - BearerAuth: []
       summary: Delete a tournament
       tags:
       - tournaments
@@ -219,58 +574,13 @@ paths:
           schema:
             $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.Tournament'
       security:
-      - ApiKeyAuth: []
+      - BearerAuth: []
       summary: Update a tournament
       tags:
       - tournaments
-  /login:
-    post:
-      consumes:
-      - application/json
-      description: Authenticate user and return JWT token
-      parameters:
-      - description: Login Request
-        in: body
-        name: login
-        required: true
-        schema:
-          $ref: '#/definitions/internal_api_handlers.LoginRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Login as a user
-      tags:
-      - auth
-  /register:
-    post:
-      consumes:
-      - application/json
-      description: Create a new user in the system
-      parameters:
-      - description: Register Request
-        in: body
-        name: user
-        required: true
-        schema:
-          $ref: '#/definitions/internal_api_handlers.RegisterRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.User'
-      summary: Register a new user
-      tags:
-      - auth
 securityDefinitions:
-  ApiKeyAuth:
+  BearerAuth:
+    description: Type "Bearer" followed by a space and JWT token.
     in: header
     name: Authorization
     type: apiKey
