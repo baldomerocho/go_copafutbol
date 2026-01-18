@@ -1,5 +1,15 @@
 basePath: /
 definitions:
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MonitoringTeamStatus
+  : properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MonitoringTeamStatus'
+        type: array
+      message:
+        type: string
+      meta: {}
+    type: object
   ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentResponse
   : properties:
       data:
@@ -85,6 +95,50 @@ definitions:
         type: string
       user:
         $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserResponse'
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.MissingPayment:
+    properties:
+      amount:
+        example: 50
+        type: number
+      name:
+        example: Uniform Fee
+        type: string
+      type:
+        description: enrollment or extra
+        example: extra
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.MonitoringTeamStatus:
+    properties:
+      is_fully_paid:
+        example: false
+        type: boolean
+      manager_name:
+        example: John Doe
+        type: string
+      missing_payments:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MissingPayment'
+        type: array
+      status_percentage:
+        example: 75
+        type: number
+      team_id:
+        example: 1
+        type: integer
+      team_name:
+        example: Real Madrid CF
+        type: string
+      total_expected:
+        example: 200
+        type: number
+      total_paid:
+        example: 150
+        type: number
+      tournament_name:
+        example: Summer Cup
+        type: string
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.PaymentRequest:
     properties:
@@ -219,6 +273,9 @@ definitions:
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentRequest:
     properties:
+      allow_late_payment:
+        example: true
+        type: boolean
       description:
         example: The annual summer football tournament
         type: string
@@ -235,8 +292,14 @@ definitions:
       location:
         example: Madrid Sports Complex
         type: string
+      max_teams:
+        example: 16
+        type: integer
       name:
         example: Summer Cup 2026
+        type: string
+      payment_deadline:
+        example: "2026-05-15T00:00:00Z"
         type: string
       start_date:
         example: "2026-06-01T00:00:00Z"
@@ -249,6 +312,8 @@ definitions:
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentResponse:
     properties:
+      allow_late_payment:
+        type: boolean
       created_at:
         type: string
       description:
@@ -270,8 +335,13 @@ definitions:
       location:
         example: Madrid Sports Complex
         type: string
+      max_teams:
+        example: 16
+        type: integer
       name:
         example: Summer Cup 2026
+        type: string
+      payment_deadline:
         type: string
       start_date:
         example: "2026-06-01T00:00:00Z"
@@ -523,7 +593,8 @@ paths:
       - teams
   /teams/{id}/enroll:
     post:
-      description: Enroll a team in a tournament if all required payments are approved
+      description: Enroll a team in a tournament. Validates payments unless 'allow_late_payment'
+        is enabled in the tournament.
       parameters:
       - description: Team ID
         in: path
@@ -592,6 +663,31 @@ paths:
       security:
       - Bearer: []
       summary: Add a player to a team
+      tags:
+      - teams
+  /teams/monitoring:
+    get:
+      description: Get a dashboard of all enrolled teams with their payment progress
+        (Admin/Staff only)
+      parameters:
+      - description: Filter by Tournament ID
+        in: query
+        name: tournament_id
+        type: integer
+      - description: Show only teams with missing payments
+        in: query
+        name: missing_only
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MonitoringTeamStatus'
+      security:
+      - Bearer: []
+      summary: Monitor enrolled teams and payments
       tags:
       - teams
   /tournaments:

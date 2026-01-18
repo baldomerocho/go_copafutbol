@@ -25,14 +25,17 @@ func ToTournamentModel(req dtos.TournamentRequest) models.Tournament {
 		}
 	}
 	return models.Tournament{
-		Name:            req.Name,
-		Description:     req.Description,
-		Location:        req.Location,
-		StartDate:       req.StartDate,
-		EndDate:         req.EndDate,
-		Status:          req.Status,
-		EnrollmentPrice: req.EnrollmentPrice,
-		ExtraPrices:     extraPrices,
+		Name:             req.Name,
+		Description:      req.Description,
+		Location:         req.Location,
+		StartDate:        req.StartDate,
+		EndDate:          req.EndDate,
+		Status:           req.Status,
+		EnrollmentPrice:  req.EnrollmentPrice,
+		MaxTeams:         req.MaxTeams,
+		AllowLatePayment: req.AllowLatePayment,
+		PaymentDeadline:  req.PaymentDeadline,
+		ExtraPrices:      extraPrices,
 	}
 }
 
@@ -46,16 +49,19 @@ func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse 
 		}
 	}
 	return dtos.TournamentResponse{
-		ID:              tournament.ID,
-		Name:            tournament.Name,
-		Description:     tournament.Description,
-		Location:        tournament.Location,
-		StartDate:       tournament.StartDate,
-		EndDate:         tournament.EndDate,
-		Status:          tournament.Status,
-		EnrollmentPrice: tournament.EnrollmentPrice,
-		ExtraPrices:     extraPrices,
-		CreatedAt:       tournament.CreatedAt,
+		ID:               tournament.ID,
+		Name:             tournament.Name,
+		Description:      tournament.Description,
+		Location:         tournament.Location,
+		StartDate:        tournament.StartDate,
+		EndDate:          tournament.EndDate,
+		Status:           tournament.Status,
+		EnrollmentPrice:  tournament.EnrollmentPrice,
+		MaxTeams:         tournament.MaxTeams,
+		AllowLatePayment: tournament.AllowLatePayment,
+		PaymentDeadline:  tournament.PaymentDeadline,
+		ExtraPrices:      extraPrices,
+		CreatedAt:        tournament.CreatedAt,
 	}
 }
 
@@ -147,4 +153,79 @@ func ToPaymentResponseList(payments []models.Payment) []dtos.PaymentResponse {
 		res[i] = ToPaymentResponse(p)
 	}
 	return res
+}
+
+func ToMonitoringTeamStatus(team models.Team, tournament models.Tournament, payments []models.Payment) dtos.MonitoringTeamStatus {
+	totalExpected := tournament.EnrollmentPrice
+	for _, ep := range tournament.ExtraPrices {
+		totalExpected += ep.Amount
+	}
+
+	totalPaid := 0.0
+	paidEnrollment := false
+	paidExtraNames := make(map[string]bool)
+
+	for _, p := range payments {
+		if p.Status == models.PaymentApproved {
+			totalPaid += p.Amount
+			if p.Type == models.PaymentTypeEnrollment {
+				paidEnrollment = true
+			} else {
+				// This is a simplification, ideally we'd track which extra price it matches
+				// For now let's assume if it matches the amount of any extra price, it's that one.
+				// In a real app we'd link payment to TournamentExtraPrice ID.
+			}
+		}
+	}
+
+	missing := []dtos.MissingPayment{}
+
+	// Complex logic for missing: identifying which extra prices are missing
+	// Since we don't have ID link, we use Name
+	if !paidEnrollment {
+		missing = append(missing, dtos.MissingPayment{
+			Name:   "Enrollment Fee",
+			Amount: tournament.EnrollmentPrice,
+			Type:   "enrollment",
+		})
+	}
+
+	// For extra prices, we'll check approved payments that match the type and amount
+	for _, ep := range tournament.ExtraPrices {
+		found := false
+		for _, p := range payments {
+			if p.Type == models.PaymentTypeExtra && p.Status == models.PaymentApproved && p.Amount >= ep.Amount && !paidExtraNames[ep.Name] {
+				paidExtraNames[ep.Name] = true
+				found = true
+				break
+			}
+		}
+		if !found {
+			missing = append(missing, dtos.MissingPayment{
+				Name:   ep.Name,
+				Amount: ep.Amount,
+				Type:   "extra",
+			})
+		}
+	}
+
+	percentage := 0.0
+	if totalExpected > 0 {
+		percentage = (totalPaid / totalExpected) * 100
+		if percentage > 100 {
+			percentage = 100
+		}
+	}
+
+	return dtos.MonitoringTeamStatus{
+		TeamID:           team.ID,
+		TeamName:         team.Name,
+		ManagerName:      team.Manager.Name,
+		TournamentName:   tournament.Name,
+		TotalExpected:    totalExpected,
+		TotalPaid:        totalPaid,
+		StatusPercentage: percentage,
+		MissingPayments:  missing,
+		IsFullyPaid:      percentage >= 100,
+	}
 }

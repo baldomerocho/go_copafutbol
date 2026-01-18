@@ -47,6 +47,7 @@ func RegisterRoutes(e *echo.Echo) {
 	adminStaff.POST("/tournaments", tournamentHandler.Create)
 	adminStaff.PUT("/tournaments/:id", tournamentHandler.Update)
 	adminStaff.PUT("/payments/:id/status", paymentHandler.UpdateStatus)
+	adminStaff.GET("/teams/monitoring", teamHandler.GetMonitoring)
 
 	// Admin Only Routes
 	adminOnly := protected.Group("")

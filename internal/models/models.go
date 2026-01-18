@@ -24,15 +24,18 @@ type User struct {
 
 type Tournament struct {
 	gorm.Model
-	Name            string                 `json:"name" example:"Summer Cup 2026"`
-	Description     string                 `json:"description" example:"The annual summer football tournament"`
-	Location        string                 `json:"location" example:"Madrid Sports Complex"`
-	StartDate       time.Time              `json:"start_date" example:"2026-06-01T00:00:00Z"`
-	EndDate         time.Time              `json:"end_date" example:"2026-06-30T00:00:00Z"`
-	Status          string                 `json:"status" example:"upcoming"` // upcoming, ongoing, completed
-	EnrollmentPrice float64                `json:"enrollment_price" example:"150.00"`
-	ExtraPrices     []TournamentExtraPrice `json:"extra_prices"`
-	Teams           []Team                 `json:"teams"`
+	Name             string                 `json:"name" example:"Summer Cup 2026"`
+	Description      string                 `json:"description" example:"The annual summer football tournament"`
+	Location         string                 `json:"location" example:"Madrid Sports Complex"`
+	StartDate        time.Time              `json:"start_date" example:"2026-06-01T00:00:00Z"`
+	EndDate          time.Time              `json:"end_date" example:"2026-06-30T00:00:00Z"`
+	Status           string                 `json:"status" example:"upcoming"` // upcoming, ongoing, completed
+	EnrollmentPrice  float64                `json:"enrollment_price" example:"150.00"`
+	MaxTeams         int                    `json:"max_teams" example:"16"`
+	AllowLatePayment bool                   `json:"allow_late_payment" example:"true"`
+	PaymentDeadline  *time.Time             `json:"payment_deadline" example:"2026-05-15T00:00:00Z"`
+	ExtraPrices      []TournamentExtraPrice `json:"extra_prices"`
+	Teams            []Team                 `json:"teams"`
 }
 
 type TournamentExtraPrice struct {

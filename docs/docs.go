@@ -239,6 +239,45 @@ const docTemplate = `{
                 }
             }
         },
+        "/teams/monitoring": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Get a dashboard of all enrolled teams with their payment progress (Admin/Staff only)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "teams"
+                ],
+                "summary": "Monitor enrolled teams and payments",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Filter by Tournament ID",
+                        "name": "tournament_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Show only teams with missing payments",
+                        "name": "missing_only",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MonitoringTeamStatus"
+                        }
+                    }
+                }
+            }
+        },
         "/teams/{id}/enroll": {
             "post": {
                 "security": [
@@ -246,7 +285,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Enroll a team in a tournament if all required payments are approved",
+                "description": "Enroll a team in a tournament. Validates payments unless 'allow_late_payment' is enabled in the tournament.",
                 "produces": [
                     "application/json"
                 ],
@@ -511,6 +550,21 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MonitoringTeamStatus": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MonitoringTeamStatus"
+                    }
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
         "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentResponse": {
             "type": "object",
             "properties": {
@@ -637,6 +691,67 @@ const docTemplate = `{
                 },
                 "user": {
                     "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserResponse"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.MissingPayment": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "number",
+                    "example": 50
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Uniform Fee"
+                },
+                "type": {
+                    "description": "enrollment or extra",
+                    "type": "string",
+                    "example": "extra"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.MonitoringTeamStatus": {
+            "type": "object",
+            "properties": {
+                "is_fully_paid": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "manager_name": {
+                    "type": "string",
+                    "example": "John Doe"
+                },
+                "missing_payments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MissingPayment"
+                    }
+                },
+                "status_percentage": {
+                    "type": "number",
+                    "example": 75
+                },
+                "team_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "team_name": {
+                    "type": "string",
+                    "example": "Real Madrid CF"
+                },
+                "total_expected": {
+                    "type": "number",
+                    "example": 200
+                },
+                "total_paid": {
+                    "type": "number",
+                    "example": 150
+                },
+                "tournament_name": {
+                    "type": "string",
+                    "example": "Summer Cup"
                 }
             }
         },
@@ -838,6 +953,10 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "allow_late_payment": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "description": {
                     "type": "string",
                     "example": "The annual summer football tournament"
@@ -860,9 +979,17 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Madrid Sports Complex"
                 },
+                "max_teams": {
+                    "type": "integer",
+                    "example": 16
+                },
                 "name": {
                     "type": "string",
                     "example": "Summer Cup 2026"
+                },
+                "payment_deadline": {
+                    "type": "string",
+                    "example": "2026-05-15T00:00:00Z"
                 },
                 "start_date": {
                     "type": "string",
@@ -877,6 +1004,9 @@ const docTemplate = `{
         "github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentResponse": {
             "type": "object",
             "properties": {
+                "allow_late_payment": {
+                    "type": "boolean"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -906,9 +1036,16 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Madrid Sports Complex"
                 },
+                "max_teams": {
+                    "type": "integer",
+                    "example": 16
+                },
                 "name": {
                     "type": "string",
                     "example": "Summer Cup 2026"
+                },
+                "payment_deadline": {
+                    "type": "string"
                 },
                 "start_date": {
                     "type": "string",

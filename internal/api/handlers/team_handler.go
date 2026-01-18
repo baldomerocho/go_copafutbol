@@ -43,7 +43,7 @@ func (h *TeamHandler) Create(c echo.Context) error {
 
 // Enroll godoc
 // @Summary Enroll team in a tournament
-// @Description Enroll a team in a tournament if all required payments are approved
+// @Description Enroll a team in a tournament. Validates payments unless 'allow_late_payment' is enabled in the tournament.
 // @Tags teams
 // @Produce  json
 // @Param id path int true "Team ID"
@@ -65,29 +65,86 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
 	}
 
-	// Validate Enrollment Payment
-	var enrollmentPayment models.Payment
-	err := db.DB.Where("team_id = ? AND tournament_id = ? AND type = ? AND status = ?",
-		team.ID, tournament.ID, models.PaymentTypeEnrollment, models.PaymentApproved).First(&enrollmentPayment).Error
-	if err != nil {
-		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Enrollment payment not approved or not found", nil))
-	}
-
-	// Validate Extra Prices Payments
-	for _, extra := range tournament.ExtraPrices {
-		var extraPayment models.Payment
-		err := db.DB.Where("team_id = ? AND tournament_id = ? AND type = ? AND status = ? AND amount >= ?",
-			team.ID, tournament.ID, models.PaymentTypeExtra, models.PaymentApproved, extra.Amount).First(&extraPayment).Error
+	// Validate payments if late payment is NOT allowed
+	if !tournament.AllowLatePayment {
+		// Validate Enrollment Payment
+		var enrollmentPayment models.Payment
+		err := db.DB.Where("team_id = ? AND tournament_id = ? AND type = ? AND status = ?",
+			team.ID, tournament.ID, models.PaymentTypeEnrollment, models.PaymentApproved).First(&enrollmentPayment).Error
 		if err != nil {
-			return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Required extra payment for '"+extra.Name+"' not approved or insufficient", nil))
+			return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Enrollment payment not approved or not found", nil))
+		}
+
+		// Validate Extra Prices Payments
+		for _, extra := range tournament.ExtraPrices {
+			var extraPayment models.Payment
+			err := db.DB.Where("team_id = ? AND tournament_id = ? AND type = ? AND status = ? AND amount >= ?",
+				team.ID, tournament.ID, models.PaymentTypeExtra, models.PaymentApproved, extra.Amount).First(&extraPayment).Error
+			if err != nil {
+				return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Required extra payment for '"+extra.Name+"' not approved or insufficient", nil))
+			}
 		}
 	}
 
-	// All payments approved, proceed with enrollment
+	// Proceed with enrollment (either payments are ok OR late payment is allowed)
+	// Check capacity
+	var enrolledCount int64
+	db.DB.Model(&models.Team{}).Where("tournament_id = ?", tournament.ID).Count(&enrolledCount)
+	if tournament.MaxTeams > 0 && int(enrolledCount) >= tournament.MaxTeams {
+		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Tournament is full", nil))
+	}
+
 	team.TournamentID = &tournament.ID
 	db.DB.Save(&team)
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponse(team), "Team enrolled successfully", nil))
+}
+
+// GetMonitoring godoc
+// @Summary Monitor enrolled teams and payments
+// @Description Get a dashboard of all enrolled teams with their payment progress (Admin/Staff only)
+// @Tags teams
+// @Produce  json
+// @Param tournament_id query int false "Filter by Tournament ID"
+// @Param missing_only query bool false "Show only teams with missing payments"
+// @Success 200 {object} dtos.BaseResponse[[]dtos.MonitoringTeamStatus]
+// @Security Bearer
+// @Router /teams/monitoring [get]
+func (h *TeamHandler) GetMonitoring(c echo.Context) error {
+	tournamentID := c.QueryParam("tournament_id")
+	missingOnly := c.QueryParam("missing_only") == "true"
+	fullyPaidOnly := c.QueryParam("fully_paid") == "true"
+
+	var teams []models.Team
+	query := db.DB.Preload("Manager").Preload("Tournament.ExtraPrices").Where("tournament_id IS NOT NULL")
+
+	if tournamentID != "" {
+		query = query.Where("tournament_id = ?", tournamentID)
+	}
+
+	if err := query.Find(&teams).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch monitoring data", nil))
+	}
+
+	var monitoringResults []dtos.MonitoringTeamStatus
+	for _, team := range teams {
+		var payments []models.Payment
+		db.DB.Where("team_id = ? AND tournament_id = ?", team.ID, team.TournamentID).Find(&payments)
+
+		status := mappers.ToMonitoringTeamStatus(team, *team.Tournament, payments)
+
+		if missingOnly && status.IsFullyPaid {
+			continue
+		}
+
+		if fullyPaidOnly && !status.IsFullyPaid {
+			continue
+		}
+
+		monitoringResults = append(monitoringResults, status)
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(monitoringResults, "Monitoring data fetched successfully", nil))
 }
 
 // AddPlayer godoc

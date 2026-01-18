@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
@@ -36,11 +37,40 @@ func (h *PaymentHandler) Create(c echo.Context) error {
 	payment.ManagerID = userID
 	payment.Status = models.PaymentPending
 
+	// Fetch tournament to validate deadline and capacity
+	var tournament models.Tournament
+	if err := db.DB.First(&tournament, req.TournamentID).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
+	}
+
+	if req.Type == models.PaymentTypeEnrollment {
+		// Validate Deadline
+		if tournament.PaymentDeadline != nil && time.Now().After(*tournament.PaymentDeadline) {
+			payment.Status = models.PaymentRejected
+		}
+
+		// Validate Capacity (Only if not already enrolled)
+		var team models.Team
+		db.DB.First(&team, req.TeamID)
+		if team.TournamentID == nil || *team.TournamentID != tournament.ID {
+			var enrolledCount int64
+			db.DB.Model(&models.Team{}).Where("tournament_id = ?", tournament.ID).Count(&enrolledCount)
+			if tournament.MaxTeams > 0 && int(enrolledCount) >= tournament.MaxTeams {
+				payment.Status = models.PaymentRejected
+			}
+		}
+	}
+
 	if err := db.DB.Create(&payment).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not register payment", nil))
 	}
 
-	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToPaymentResponse(payment), "Payment registered successfully", nil))
+	msg := "Payment registered successfully"
+	if payment.Status == models.PaymentRejected {
+		msg = "Payment registered but automatically rejected (deadline passed or tournament full)"
+	}
+
+	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToPaymentResponse(payment), msg, nil))
 }
 
 // GetAll godoc
