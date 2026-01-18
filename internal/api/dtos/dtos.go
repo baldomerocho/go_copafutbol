@@ -295,6 +295,10 @@ type SettingResponse struct {
 	Metadata string `json:"metadata"`
 }
 
+type SettingAppPublicResponse struct {
+	Metadata string `json:"metadata"`
+}
+
 // Group DTOs
 type TournamentGroupResponse struct {
 	ID    uint           `json:"id"`

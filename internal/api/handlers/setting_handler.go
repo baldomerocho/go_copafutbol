@@ -50,7 +50,7 @@ func (h *SettingHandler) GetAppConfig(c echo.Context) error {
 	if err := db.DB.Where("key = ?", "app").First(&setting).Error; err != nil {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "System not yet configured. Please contact admin.", nil))
 	}
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToSettingResponse(setting), "App configuration fetched successfully", nil))
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToSettingAppPublicResponse(setting), "App configuration fetched successfully", nil))
 }
 
 // Upsert godoc

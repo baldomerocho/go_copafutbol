@@ -354,6 +354,12 @@ func ToSettingResponse(setting models.Setting) dtos.SettingResponse {
 	}
 }
 
+func ToSettingAppPublicResponse(setting models.Setting) dtos.SettingAppPublicResponse {
+	return dtos.SettingAppPublicResponse{
+		Metadata: setting.Metadata,
+	}
+}
+
 func ToSettingResponseList(settings []models.Setting) []dtos.SettingResponse {
 	var response []dtos.SettingResponse
 	for _, s := range settings {
