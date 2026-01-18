@@ -14,6 +14,12 @@ func RegisterRoutes(e *echo.Echo) {
 	tournamentHandler := &handlers.TournamentHandler{}
 	teamHandler := &handlers.TeamHandler{}
 	paymentHandler := &handlers.PaymentHandler{}
+	matchHandler := &handlers.MatchHandler{}
+	eventHandler := &handlers.MatchEventHandler{}
+	lineupHandler := &handlers.LineupHandler{}
+	auditHandler := &handlers.AuditHandler{}
+	groupHandler := &handlers.GroupHandler{}
+	fieldHandler := &handlers.FieldHandler{}
 
 	e.GET("/swagger/*", echoSwagger.WrapHandler)
 
@@ -24,9 +30,18 @@ func RegisterRoutes(e *echo.Echo) {
 	// Public Tournament Routes
 	e.GET("/tournaments", tournamentHandler.GetAll)
 	e.GET("/tournaments/:id", tournamentHandler.GetByID)
+	e.GET("/tournaments/:id/standings", matchHandler.GetStandings)
+	e.GET("/tournaments/:id/player-stats", matchHandler.GetPlayerStats)
+	e.GET("/tournaments/:id/groups", groupHandler.List)
+
+	// Public Match Routes
+	e.GET("/matches/:id", matchHandler.GetByID)
 
 	// Public Team/Player Routes
 	e.GET("/teams/:id/players", teamHandler.GetPlayers)
+
+	// Public Field Routes
+	e.GET("/fields", fieldHandler.GetAll)
 
 	// Protected Routes (All authenticated users)
 	protected := e.Group("")
@@ -40,6 +55,7 @@ func RegisterRoutes(e *echo.Echo) {
 	managerOnly.POST("/teams/:id/players", teamHandler.AddPlayer)
 	managerOnly.POST("/payments", paymentHandler.Create)
 	managerOnly.GET("/payments", paymentHandler.GetAll)
+	managerOnly.POST("/matches/:id/teams/:team_id/lineup", lineupHandler.SetPosition)
 
 	// Admin/Staff Routes
 	adminStaff := protected.Group("")
@@ -48,9 +64,16 @@ func RegisterRoutes(e *echo.Echo) {
 	adminStaff.PUT("/tournaments/:id", tournamentHandler.Update)
 	adminStaff.PUT("/payments/:id/status", paymentHandler.UpdateStatus)
 	adminStaff.GET("/teams/monitoring", teamHandler.GetMonitoring)
+	adminStaff.POST("/matches", matchHandler.Create)
+	adminStaff.PATCH("/matches/:id", matchHandler.Update)
+	adminStaff.POST("/matches/:id/events", eventHandler.Create)
+	adminStaff.POST("/tournaments/:id/generate-fixtures", matchHandler.GenerateFixtures)
+	adminStaff.POST("/tournaments/:id/groups", groupHandler.Create)
+	adminStaff.POST("/fields", fieldHandler.Create)
 
 	// Admin Only Routes
 	adminOnly := protected.Group("")
 	adminOnly.Use(middleware.RoleMiddleware(models.RoleAdmin))
 	adminOnly.DELETE("/tournaments/:id", tournamentHandler.Delete)
+	adminOnly.GET("/audit-logs", auditHandler.GetAll)
 }

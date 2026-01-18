@@ -1,0 +1,366 @@
+package handlers
+
+import (
+	"net/http"
+	"sort"
+
+	"time"
+
+	"github.com/baldomerocho/copafutbol/internal/api/dtos"
+	"github.com/baldomerocho/copafutbol/internal/db"
+	"github.com/baldomerocho/copafutbol/internal/mappers"
+	"github.com/baldomerocho/copafutbol/internal/models"
+	"github.com/baldomerocho/copafutbol/internal/utils"
+	"github.com/labstack/echo/v4"
+)
+
+type MatchHandler struct{}
+
+// Create godoc
+// @Summary Schedule a match
+// @Description Create a new match record (Admin/Staff only)
+// @Tags matches
+// @Accept  json
+// @Produce  json
+// @Param match body dtos.MatchRequest true "Match data"
+// @Success 201 {object} dtos.BaseResponse[dtos.MatchResponse]
+// @Security Bearer
+// @Router /matches [post]
+func (h *MatchHandler) Create(c echo.Context) error {
+	req := new(dtos.MatchRequest)
+	if err := c.Bind(req); err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
+	}
+
+	match := mappers.ToMatchModel(*req)
+
+	// Validate Field Overlap
+	if match.FieldID != nil {
+		var overlap int64
+		// Assume match duration is 90 mins
+		endTime := match.EstimatedStartTime.Add(90 * time.Minute)
+		db.DB.Model(&models.Match{}).
+			Where("field_id = ? AND status != ?", match.FieldID, models.MatchFinished).
+			Where("estimated_start_time < ? AND datetime(estimated_start_time, '+90 minutes') > ?", endTime, match.EstimatedStartTime).
+			Count(&overlap)
+
+		if overlap > 0 {
+			return c.JSON(http.StatusConflict, dtos.NewResponse[interface{}](nil, "Field is already occupied at this time", nil))
+		}
+	}
+
+	if err := db.DB.Create(&match).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not schedule match", nil))
+	}
+
+	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToMatchResponse(match), "Match scheduled successfully", nil))
+}
+
+// Update godoc
+// @Summary Update match details
+// @Description Update score, status, or times (Staff/Admin only)
+// @Tags matches
+// @Accept  json
+// @Produce  json
+// @Param id path int true "Match ID"
+// @Param match body dtos.MatchUpdateRequest true "Update data"
+// @Success 200 {object} dtos.BaseResponse[dtos.MatchResponse]
+// @Security Bearer
+// @Router /matches/{id} [patch]
+func (h *MatchHandler) Update(c echo.Context) error {
+	id := c.Param("id")
+	var match models.Match
+	if err := db.DB.First(&match, id).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Match not found", nil))
+	}
+
+	req := new(dtos.MatchUpdateRequest)
+	if err := c.Bind(req); err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
+	}
+
+	if req.ActualStartTime != nil {
+		match.ActualStartTime = req.ActualStartTime
+	}
+	if req.Status != "" {
+		match.Status = req.Status
+	}
+	match.ExtraMinutes = req.ExtraMinutes
+	match.HomeScore = req.HomeScore
+	match.AwayScore = req.AwayScore
+
+	db.DB.Save(&match)
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToMatchResponse(match), "Match updated successfully", nil))
+}
+
+// GetByID godoc
+// @Summary Get match details
+// @Description Get full details of a match including events and lineups
+// @Tags matches
+// @Produce  json
+// @Param id path int true "Match ID"
+// @Success 200 {object} dtos.BaseResponse[dtos.MatchDetailsResponse]
+// @Router /matches/{id} [get]
+func (h *MatchHandler) GetByID(c echo.Context) error {
+	id := c.Param("id")
+	var match models.Match
+	if err := db.DB.Preload("HomeTeam").Preload("AwayTeam").Preload("Events").Preload("Lineups").First(&match, id).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Match not found", nil))
+	}
+
+	details := dtos.MatchDetailsResponse{
+		Match: mappers.ToMatchResponse(match),
+	}
+
+	for _, e := range match.Events {
+		details.Events = append(details.Events, mappers.ToMatchEventResponse(e))
+	}
+	for _, l := range match.Lineups {
+		details.Lineups = append(details.Lineups, mappers.ToLineupResponse(l))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(details, "Match details fetched successfully", nil))
+}
+
+// GetStandings godoc
+// @Summary Get tournament standings
+// @Description Calculate and return the standings table for a tournament
+// @Tags tournaments
+// @Produce  json
+// @Param id path int true "Tournament ID"
+// @Success 200 {object} dtos.BaseResponse[dtos.StandingsResponse]
+// @Router /tournaments/{id}/standings [get]
+func (h *MatchHandler) GetStandings(c echo.Context) error {
+	tournamentID := c.Param("id")
+	var tournament models.Tournament
+	if err := db.DB.Preload("Teams").First(&tournament, tournamentID).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
+	}
+
+	var matches []models.Match
+	db.DB.Preload("Events").Where("tournament_id = ? AND status = ?", tournament.ID, models.MatchFinished).Find(&matches)
+
+	stats := make(map[uint]*dtos.StandingsEntry)
+	for _, team := range tournament.Teams {
+		stats[team.ID] = &dtos.StandingsEntry{
+			TeamID:   team.ID,
+			TeamName: team.Name,
+		}
+	}
+
+	for _, m := range matches {
+		home := stats[m.HomeTeamID]
+		away := stats[m.AwayTeamID]
+
+		if home == nil || away == nil {
+			continue
+		}
+
+		home.MatchesPlayed++
+		away.MatchesPlayed++
+		home.GoalsFor += m.HomeScore
+		home.GoalsAgainst += m.AwayScore
+		away.GoalsFor += m.AwayScore
+		away.GoalsAgainst += m.HomeScore
+
+		if m.HomeScore > m.AwayScore {
+			home.Wins++
+			home.Points += 3
+			away.Losses++
+		} else if m.AwayScore > m.HomeScore {
+			away.Wins++
+			away.Points += 3
+			home.Losses++
+		} else {
+			home.Draws++
+			home.Points += 1
+			away.Draws++
+			away.Points += 1
+		}
+
+		// Count Cards for Fair Play if enabled
+		if tournament.FairPlayEnabled {
+			for _, e := range m.Events {
+				if e.Type == models.EventYellowCard {
+					if e.TeamID == m.HomeTeamID {
+						home.YellowCards++
+						home.FairPlayScore -= 1 // Penalty: 1 point per yellow
+					} else {
+						away.YellowCards++
+						away.FairPlayScore -= 1
+					}
+				} else if e.Type == models.EventRedCard {
+					if e.TeamID == m.HomeTeamID {
+						home.RedCards++
+						home.FairPlayScore -= 3 // Penalty: 3 points per red
+					} else {
+						away.RedCards++
+						away.FairPlayScore -= 3
+					}
+				}
+			}
+		}
+	}
+
+	var entries []dtos.StandingsEntry
+	for _, entry := range stats {
+		entry.GoalDifference = entry.GoalsFor - entry.GoalsAgainst
+		entries = append(entries, *entry)
+	}
+
+	// Sort logic based on tournament type
+	if tournament.Type == models.TypeKnockout {
+		// In knockout, "standings" might just be by most wins or progress
+		// Let's keep it similar but maybe highlight that it's elimination
+		sort.Slice(entries, func(i, j int) bool {
+			if entries[i].Wins != entries[j].Wins {
+				return entries[i].Wins > entries[j].Wins
+			}
+			return entries[i].GoalDifference > entries[j].GoalDifference
+		})
+	} else {
+		// League / Hybrid: Points > GD > GF > FairPlay
+		sort.Slice(entries, func(i, j int) bool {
+			if entries[i].Points != entries[j].Points {
+				return entries[i].Points > entries[j].Points
+			}
+			if entries[i].GoalDifference != entries[j].GoalDifference {
+				return entries[i].GoalDifference > entries[j].GoalDifference
+			}
+			if entries[i].GoalsFor != entries[j].GoalsFor {
+				return entries[i].GoalsFor > entries[j].GoalsFor
+			}
+			// Fair Play Tie-breaker
+			return entries[i].FairPlayScore > entries[j].FairPlayScore
+		})
+	}
+
+	response := dtos.StandingsResponse{
+		TournamentID:   tournament.ID,
+		TournamentName: tournament.Name,
+		Entries:        entries,
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(response, "Standings calculated successfully", nil))
+}
+
+// GenerateFixtures godoc
+// @Summary Generate tournament fixtures
+// @Description Automatically generate match schedule (Admin/Staff only)
+// @Tags tournaments
+// @Produce  json
+// @Param id path int true "Tournament ID"
+// @Success 200 {object} dtos.BaseResponse[string]
+// @Security Bearer
+// @Router /tournaments/{id}/generate-fixtures [post]
+func (h *MatchHandler) GenerateFixtures(c echo.Context) error {
+	tournamentID := c.Param("id")
+	var tournament models.Tournament
+	if err := db.DB.Preload("Teams").First(&tournament, tournamentID).Error; err != nil {
+		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
+	}
+
+	teams := tournament.Teams
+	if len(teams) < 2 {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "At least 2 teams are required to generate fixtures", nil))
+	}
+
+	// Simple Round Robin algorithm
+	if len(teams)%2 != 0 {
+		// Add a "dummy" team for Bye if needed?
+		// For simplicity, let's just proceed with even numbers for now or handle odd.
+		// Actually, standard Round Robin uses a ghost team.
+	}
+
+	n := len(teams)
+	teamIDs := make([]uint, n)
+	for i, t := range teams {
+		teamIDs[i] = t.ID
+	}
+
+	if n%2 != 0 {
+		teamIDs = append(teamIDs, 0) // 0 represents a Bye
+		n++
+	}
+
+	var fields []models.Field
+	db.DB.Find(&fields)
+	if len(fields) == 0 {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "No fields available to assign", nil))
+	}
+
+	rounds := n - 1
+	matchesPerRound := n / 2
+
+	currentDate := tournament.StartDate
+	// Adjust to the next SchedulingDay
+	for int(currentDate.Weekday()) != tournament.SchedulingDay {
+		currentDate = currentDate.AddDate(0, 0, 1)
+	}
+
+	var generatedMatches []models.Match
+	for r := 0; r < rounds; r++ {
+		roundTime := currentDate.AddDate(0, 0, r*7)
+		roundTime = time.Date(roundTime.Year(), roundTime.Month(), roundTime.Day(), tournament.SchedulingStartHour, 0, 0, 0, roundTime.Location())
+
+		for i := 0; i < matchesPerRound; i++ {
+			homeIdx := (r + i) % (n - 1)
+			awayIdx := (n - 1 - i + r) % (n - 1)
+			if i == 0 {
+				homeIdx = n - 1
+			}
+
+			homeID := teamIDs[homeIdx]
+			awayID := teamIDs[awayIdx]
+
+			if homeID != 0 && awayID != 0 {
+				fieldID := fields[i%len(fields)].ID
+				match := models.Match{
+					TournamentID:       tournament.ID,
+					HomeTeamID:         homeID,
+					AwayTeamID:         awayID,
+					FieldID:            &fieldID,
+					EstimatedStartTime: roundTime.Add(time.Duration(i/len(fields)) * 2 * time.Hour), // stagger by 2 hours if same field
+					Status:             models.MatchScheduled,
+				}
+				generatedMatches = append(generatedMatches, match)
+			}
+		}
+	}
+
+	if err := db.DB.Create(&generatedMatches).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not save fixtures", nil))
+	}
+
+	utils.LogAction(0, "GENERATE_FIXTURES", "Tournament", tournament.ID, nil, "Fixtures generated")
+
+	return c.JSON(http.StatusOK, dtos.NewResponse("OK", "Fixtures generated successfully", nil))
+}
+
+// GetPlayerStats godoc
+// @Summary Get player statistics
+// @Description Get top scorers and card leaders for a tournament
+// @Tags tournaments
+// @Produce  json
+// @Param id path int true "Tournament ID"
+// @Success 200 {object} dtos.BaseResponse[[]dtos.PlayerStatsResponse]
+// @Router /tournaments/{id}/player-stats [get]
+func (h *MatchHandler) GetPlayerStats(c echo.Context) error {
+	tournamentID := c.Param("id")
+
+	var stats []dtos.PlayerStatsResponse
+	db.DB.Table("match_events").
+		Select("players.id as player_id, players.name as player_name, teams.name as team_name, "+
+			"COUNT(CASE WHEN match_events.type = 'goal' THEN 1 END) as goals, "+
+			"COUNT(CASE WHEN match_events.type = 'yellow_card' THEN 1 END) as yellows, "+
+			"COUNT(CASE WHEN match_events.type = 'red_card' THEN 1 END) as reds").
+		Joins("join matches on matches.id = match_events.match_id").
+		Joins("join players on players.id = match_events.player_id").
+		Joins("join teams on teams.id = match_events.team_id").
+		Where("matches.tournament_id = ?", tournamentID).
+		Group("players.id, players.name, teams.name").
+		Order("goals DESC, yellows ASC").
+		Scan(&stats)
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(stats, "Player stats fetched successfully", nil))
+}

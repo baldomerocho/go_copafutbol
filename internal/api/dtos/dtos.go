@@ -22,17 +22,22 @@ type LoginResponse struct {
 
 // Tournament DTOs
 type TournamentRequest struct {
-	Name             string                        `json:"name" example:"Summer Cup 2026" validate:"required"`
-	Description      string                        `json:"description" example:"The annual summer football tournament"`
-	Location         string                        `json:"location" example:"Madrid Sports Complex"`
-	StartDate        time.Time                     `json:"start_date" example:"2026-06-01T00:00:00Z"`
-	EndDate          time.Time                     `json:"end_date" example:"2026-06-30T00:00:00Z"`
-	Status           string                        `json:"status" example:"upcoming"`
-	EnrollmentPrice  float64                       `json:"enrollment_price" example:"150.00"`
-	MaxTeams         int                           `json:"max_teams" example:"16"`
-	AllowLatePayment bool                          `json:"allow_late_payment" example:"true"`
-	PaymentDeadline  *time.Time                    `json:"payment_deadline" example:"2026-05-15T00:00:00Z"`
-	ExtraPrices      []TournamentExtraPriceRequest `json:"extra_prices"`
+	Name                string                        `json:"name" example:"Summer Cup 2026" validate:"required"`
+	Description         string                        `json:"description" example:"The annual summer football tournament"`
+	Location            string                        `json:"location" example:"Madrid Sports Complex"`
+	StartDate           time.Time                     `json:"start_date" example:"2026-06-01T00:00:00Z"`
+	EndDate             time.Time                     `json:"end_date" example:"2026-06-30T00:00:00Z"`
+	Status              string                        `json:"status" example:"upcoming"`
+	Type                models.TournamentType         `json:"type" example:"league"`
+	FairPlayEnabled     bool                          `json:"fair_play_enabled" example:"true"`
+	SchedulingDay       int                           `json:"scheduling_day" example:"0"`
+	SchedulingStartHour int                           `json:"scheduling_start_hour" example:"9"`
+	EnrollmentPrice     float64                       `json:"enrollment_price" example:"150.00"`
+	MaxTeams            int                           `json:"max_teams" example:"16"`
+	AllowLatePayment    bool                          `json:"allow_late_payment" example:"true"`
+	PaymentDeadline     *time.Time                    `json:"payment_deadline" example:"2026-05-15T00:00:00Z"`
+	YellowCardThreshold int                           `json:"yellow_card_threshold" example:"3"`
+	ExtraPrices         []TournamentExtraPriceRequest `json:"extra_prices"`
 }
 
 type TournamentExtraPriceRequest struct {
@@ -41,19 +46,24 @@ type TournamentExtraPriceRequest struct {
 }
 
 type TournamentResponse struct {
-	ID               uint                           `json:"id" example:"1"`
-	Name             string                         `json:"name" example:"Summer Cup 2026"`
-	Description      string                         `json:"description" example:"The annual summer football tournament"`
-	Location         string                         `json:"location" example:"Madrid Sports Complex"`
-	StartDate        time.Time                      `json:"start_date" example:"2026-06-01T00:00:00Z"`
-	EndDate          time.Time                      `json:"end_date" example:"2026-06-30T00:00:00Z"`
-	Status           string                         `json:"status" example:"upcoming"`
-	EnrollmentPrice  float64                        `json:"enrollment_price" example:"150.00"`
-	MaxTeams         int                            `json:"max_teams" example:"16"`
-	AllowLatePayment bool                           `json:"allow_late_payment"`
-	PaymentDeadline  *time.Time                     `json:"payment_deadline"`
-	ExtraPrices      []TournamentExtraPriceResponse `json:"extra_prices"`
-	CreatedAt        time.Time                      `json:"created_at"`
+	ID                  uint                           `json:"id" example:"1"`
+	Name                string                         `json:"name" example:"Summer Cup 2026"`
+	Description         string                         `json:"description" example:"The annual summer football tournament"`
+	Location            string                         `json:"location" example:"Madrid Sports Complex"`
+	StartDate           time.Time                      `json:"start_date" example:"2026-06-01T00:00:00Z"`
+	EndDate             time.Time                      `json:"end_date" example:"2026-06-30T00:00:00Z"`
+	Status              string                         `json:"status" example:"upcoming"`
+	Type                models.TournamentType          `json:"type" example:"league"`
+	FairPlayEnabled     bool                           `json:"fair_play_enabled"`
+	SchedulingDay       int                            `json:"scheduling_day"`
+	SchedulingStartHour int                            `json:"scheduling_start_hour"`
+	EnrollmentPrice     float64                        `json:"enrollment_price" example:"150.00"`
+	MaxTeams            int                            `json:"max_teams" example:"16"`
+	AllowLatePayment    bool                           `json:"allow_late_payment"`
+	PaymentDeadline     *time.Time                     `json:"payment_deadline"`
+	YellowCardThreshold int                            `json:"yellow_card_threshold"`
+	ExtraPrices         []TournamentExtraPriceResponse `json:"extra_prices"`
+	CreatedAt           time.Time                      `json:"created_at"`
 }
 
 type TournamentExtraPriceResponse struct {
@@ -97,6 +107,7 @@ type PaymentRequest struct {
 	Amount       float64            `json:"amount" example:"150.0" validate:"required"`
 	ExternalID   string             `json:"external_id" example:"PAY-123456"`
 	Type         models.PaymentType `json:"type" example:"enrollment" validate:"required"`
+	MatchEventID *uint              `json:"match_event_id,omitempty"`
 }
 
 type PaymentResponse struct {
@@ -108,6 +119,7 @@ type PaymentResponse struct {
 	ExternalID   string               `json:"external_id" example:"PAY-123456"`
 	Status       models.PaymentStatus `json:"status" example:"approved"`
 	Type         models.PaymentType   `json:"type" example:"enrollment"`
+	MatchEventID *uint                `json:"match_event_id,omitempty"`
 	CreatedAt    time.Time            `json:"created_at"`
 }
 
@@ -128,4 +140,159 @@ type MissingPayment struct {
 	Name   string  `json:"name" example:"Uniform Fee"`
 	Amount float64 `json:"amount" example:"50.0"`
 	Type   string  `json:"type" example:"extra"` // enrollment or extra
+}
+
+// Match DTOs
+type MatchRequest struct {
+	TournamentID       uint      `json:"tournament_id" example:"1" validate:"required"`
+	HomeTeamID         uint      `json:"home_team_id" example:"1" validate:"required"`
+	AwayTeamID         uint      `json:"away_team_id" example:"2" validate:"required"`
+	FieldID            *uint     `json:"field_id,omitempty" example:"1"`
+	EstimatedStartTime time.Time `json:"estimated_start_time" example:"2026-06-01T15:00:00Z" validate:"required"`
+}
+
+type MatchUpdateRequest struct {
+	ActualStartTime *time.Time         `json:"actual_start_time" example:"2026-06-01T15:05:00Z"`
+	ExtraMinutes    int                `json:"extra_minutes" example:"5"`
+	Status          models.MatchStatus `json:"status" example:"live"`
+	HomeScore       int                `json:"home_score" example:"1"`
+	AwayScore       int                `json:"away_score" example:"0"`
+}
+
+type MatchResponse struct {
+	ID                 uint               `json:"id" example:"1"`
+	TournamentID       uint               `json:"tournament_id" example:"1"`
+	HomeTeamID         uint               `json:"home_team_id" example:"1"`
+	AwayTeamID         uint               `json:"away_team_id" example:"2"`
+	HomeTeamName       string             `json:"home_team_name" example:"Real Madrid CF"`
+	AwayTeamName       string             `json:"away_team_name" example:"FC Barcelona"`
+	FieldID            *uint              `json:"field_id,omitempty"`
+	FieldName          string             `json:"field_name,omitempty" example:"Main Stadium"`
+	EstimatedStartTime time.Time          `json:"estimated_start_time" example:"2026-06-01T15:00:00Z"`
+	ActualStartTime    *time.Time         `json:"actual_start_time" example:"2026-06-01T15:05:00Z"`
+	ExtraMinutes       int                `json:"extra_minutes" example:"5"`
+	Status             models.MatchStatus `json:"status" example:"scheduled"`
+	HomeScore          int                `json:"home_score" example:"0"`
+	AwayScore          int                `json:"away_score" example:"0"`
+	CreatedAt          time.Time          `json:"created_at"`
+}
+
+type MatchDetailsResponse struct {
+	Match   MatchResponse        `json:"match"`
+	Events  []MatchEventResponse `json:"events"`
+	Lineups []LineupResponse     `json:"lineups"`
+}
+
+// Match Event DTOs
+type MatchEventRequest struct {
+	TeamID      uint                  `json:"team_id" example:"1" validate:"required"`
+	PlayerID    *uint                 `json:"player_id" example:"1"`
+	Type        models.MatchEventType `json:"type" example:"goal" validate:"required"`
+	Minute      int                   `json:"minute" example:"45" validate:"required"`
+	Description string                `json:"description" example:"Goal scored by player 10"`
+	FineAmount  float64               `json:"fine_amount" example:"50.0"`
+}
+
+type MatchEventResponse struct {
+	ID          uint                  `json:"id" example:"201"`
+	TeamID      uint                  `json:"team_id" example:"1"`
+	TeamName    string                `json:"team_name" example:"Real Madrid CF"`
+	PlayerID    *uint                 `json:"player_id" example:"1"`
+	PlayerName  string                `json:"player_name" example:"Cristiano Ronaldo"`
+	Type        models.MatchEventType `json:"type" example:"goal"`
+	Minute      int                   `json:"minute" example:"45"`
+	Description string                `json:"description" example:"Goal scored by player 10"`
+	FineAmount  float64               `json:"fine_amount" example:"50.0"`
+}
+
+// Lineup DTOs
+type LineupRequest struct {
+	PlayerID uint   `json:"player_id" example:"1" validate:"required"`
+	Position string `json:"position" example:"Goalkeeper" validate:"required"`
+}
+
+type LineupResponse struct {
+	PlayerID   uint   `json:"player_id" example:"1"`
+	PlayerName string `json:"player_name" example:"Cristiano Ronaldo"`
+	TeamID     uint   `json:"team_id" example:"1"`
+	Position   string `json:"position" example:"Goalkeeper"`
+}
+
+// Standings DTOs
+type StandingsResponse struct {
+	TournamentID   uint             `json:"tournament_id" example:"1"`
+	TournamentName string           `json:"tournament_name" example:"Summer Cup"`
+	Entries        []StandingsEntry `json:"entries"`
+}
+
+type StandingsEntry struct {
+	TeamID         uint   `json:"team_id" example:"1"`
+	TeamName       string `json:"team_name" example:"Real Madrid CF"`
+	MatchesPlayed  int    `json:"matches_played" example:"10"`
+	Wins           int    `json:"wins" example:"7"`
+	Draws          int    `json:"draws" example:"2"`
+	Losses         int    `json:"losses" example:"1"`
+	GoalsFor       int    `json:"goals_for" example:"25"`
+	GoalsAgainst   int    `json:"goals_against" example:"10"`
+	GoalDifference int    `json:"goal_difference" example:"15"`
+	Points         int    `json:"points" example:"23"`
+	YellowCards    int    `json:"yellow_cards" example:"5"`
+	RedCards       int    `json:"red_cards" example:"1"`
+	FairPlayScore  int    `json:"fair_play_score" example:"-8"` // Penalty points
+	Suspended      bool   `json:"suspended" example:"false"`
+}
+
+// Field DTOs
+type FieldRequest struct {
+	Name     string `json:"name" example:"Main Stadium" validate:"required"`
+	Location string `json:"location" example:"North Wing"`
+	Capacity int    `json:"capacity" example:"500"`
+}
+
+type FieldResponse struct {
+	ID        uint      `json:"id"`
+	Name      string    `json:"name"`
+	Location  string    `json:"location"`
+	Capacity  int       `json:"capacity"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Suspension DTOs
+type SuspensionResponse struct {
+	ID            uint      `json:"id"`
+	PlayerName    string    `json:"player_name"`
+	Reason        string    `json:"reason"`
+	MatchesCount  int       `json:"matches_count"`
+	MatchesServed int       `json:"matches_served"`
+	IsActive      bool      `json:"is_active"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// Player Stats DTOs
+type PlayerStatsResponse struct {
+	PlayerID   uint   `json:"player_id"`
+	PlayerName string `json:"player_name"`
+	TeamName   string `json:"team_name"`
+	Goals      int    `json:"goals"`
+	Yellows    int    `json:"yellows"`
+	Reds       int    `json:"reds"`
+}
+
+// Group DTOs
+type TournamentGroupResponse struct {
+	ID    uint           `json:"id"`
+	Name  string         `json:"name" example:"Group A"`
+	Teams []TeamResponse `json:"teams"`
+}
+
+// Audit Log DTOs
+type AuditLogResponse struct {
+	ID        uint      `json:"id"`
+	UserEmail string    `json:"user_email"`
+	Action    string    `json:"action"`
+	Entity    string    `json:"entity"`
+	EntityID  uint      `json:"entity_id"`
+	OldValue  string    `json:"old_value"`
+	NewValue  string    `json:"new_value"`
+	Timestamp time.Time `json:"timestamp"`
 }

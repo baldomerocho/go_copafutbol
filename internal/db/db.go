@@ -33,6 +33,12 @@ func InitDB() {
 		&models.Player{},
 		&models.Payment{},
 		&models.Match{},
+		&models.MatchEvent{},
+		&models.MatchLineup{},
+		&models.TournamentGroup{},
+		&models.AuditLog{},
+		&models.Field{},
+		&models.Suspension{},
 	)
 	if err != nil {
 		log.Fatalf("Failed to migrate database: %v", err)

@@ -59,6 +59,15 @@ func (h *PaymentHandler) Create(c echo.Context) error {
 				payment.Status = models.PaymentRejected
 			}
 		}
+	} else if req.Type == models.PaymentTypeFine && req.MatchEventID != nil {
+		var fine models.MatchEvent
+		if err := db.DB.First(&fine, req.MatchEventID).Error; err != nil {
+			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Fine not found", nil))
+		}
+		// Linking fine amount if not provided
+		if payment.Amount == 0 {
+			payment.Amount = fine.FineAmount
+		}
 	}
 
 	if err := db.DB.Create(&payment).Error; err != nil {
@@ -129,6 +138,11 @@ func (h *PaymentHandler) UpdateStatus(c echo.Context) error {
 
 	payment.Status = req.Status
 	db.DB.Save(&payment)
+
+	// If it's a fine payment and it's approved, mark the fine as paid
+	if payment.Type == models.PaymentTypeFine && payment.MatchEventID != nil && payment.Status == models.PaymentApproved {
+		db.DB.Model(&models.MatchEvent{}).Where("id = ?", payment.MatchEventID).Update("is_paid", true)
+	}
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPaymentResponse(payment), "Payment status updated successfully", nil))
 }

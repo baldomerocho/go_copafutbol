@@ -25,17 +25,22 @@ func ToTournamentModel(req dtos.TournamentRequest) models.Tournament {
 		}
 	}
 	return models.Tournament{
-		Name:             req.Name,
-		Description:      req.Description,
-		Location:         req.Location,
-		StartDate:        req.StartDate,
-		EndDate:          req.EndDate,
-		Status:           req.Status,
-		EnrollmentPrice:  req.EnrollmentPrice,
-		MaxTeams:         req.MaxTeams,
-		AllowLatePayment: req.AllowLatePayment,
-		PaymentDeadline:  req.PaymentDeadline,
-		ExtraPrices:      extraPrices,
+		Name:                req.Name,
+		Description:         req.Description,
+		Location:            req.Location,
+		StartDate:           req.StartDate,
+		EndDate:             req.EndDate,
+		Status:              req.Status,
+		Type:                req.Type,
+		FairPlayEnabled:     req.FairPlayEnabled,
+		SchedulingDay:       req.SchedulingDay,
+		SchedulingStartHour: req.SchedulingStartHour,
+		EnrollmentPrice:     req.EnrollmentPrice,
+		MaxTeams:            req.MaxTeams,
+		AllowLatePayment:    req.AllowLatePayment,
+		PaymentDeadline:     req.PaymentDeadline,
+		YellowCardThreshold: req.YellowCardThreshold,
+		ExtraPrices:         extraPrices,
 	}
 }
 
@@ -49,19 +54,24 @@ func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse 
 		}
 	}
 	return dtos.TournamentResponse{
-		ID:               tournament.ID,
-		Name:             tournament.Name,
-		Description:      tournament.Description,
-		Location:         tournament.Location,
-		StartDate:        tournament.StartDate,
-		EndDate:          tournament.EndDate,
-		Status:           tournament.Status,
-		EnrollmentPrice:  tournament.EnrollmentPrice,
-		MaxTeams:         tournament.MaxTeams,
-		AllowLatePayment: tournament.AllowLatePayment,
-		PaymentDeadline:  tournament.PaymentDeadline,
-		ExtraPrices:      extraPrices,
-		CreatedAt:        tournament.CreatedAt,
+		ID:                  tournament.ID,
+		Name:                tournament.Name,
+		Description:         tournament.Description,
+		Location:            tournament.Location,
+		StartDate:           tournament.StartDate,
+		EndDate:             tournament.EndDate,
+		Status:              tournament.Status,
+		Type:                tournament.Type,
+		FairPlayEnabled:     tournament.FairPlayEnabled,
+		SchedulingDay:       tournament.SchedulingDay,
+		SchedulingStartHour: tournament.SchedulingStartHour,
+		EnrollmentPrice:     tournament.EnrollmentPrice,
+		MaxTeams:            tournament.MaxTeams,
+		AllowLatePayment:    tournament.AllowLatePayment,
+		PaymentDeadline:     tournament.PaymentDeadline,
+		YellowCardThreshold: tournament.YellowCardThreshold,
+		ExtraPrices:         extraPrices,
+		CreatedAt:           tournament.CreatedAt,
 	}
 }
 
@@ -130,6 +140,7 @@ func ToPaymentModel(req dtos.PaymentRequest) models.Payment {
 		Amount:       req.Amount,
 		ExternalID:   req.ExternalID,
 		Type:         req.Type,
+		MatchEventID: req.MatchEventID,
 	}
 }
 
@@ -143,6 +154,7 @@ func ToPaymentResponse(payment models.Payment) dtos.PaymentResponse {
 		ExternalID:   payment.ExternalID,
 		Status:       payment.Status,
 		Type:         payment.Type,
+		MatchEventID: payment.MatchEventID,
 		CreatedAt:    payment.CreatedAt,
 	}
 }
@@ -227,5 +239,96 @@ func ToMonitoringTeamStatus(team models.Team, tournament models.Tournament, paym
 		StatusPercentage: percentage,
 		MissingPayments:  missing,
 		IsFullyPaid:      percentage >= 100,
+	}
+}
+
+// Match Mappers
+func ToMatchModel(req dtos.MatchRequest) models.Match {
+	return models.Match{
+		TournamentID:       req.TournamentID,
+		HomeTeamID:         req.HomeTeamID,
+		AwayTeamID:         req.AwayTeamID,
+		FieldID:            req.FieldID,
+		EstimatedStartTime: req.EstimatedStartTime,
+		Status:             models.MatchScheduled,
+	}
+}
+
+func ToMatchResponse(match models.Match) dtos.MatchResponse {
+	homeName := ""
+	if match.HomeTeam != nil {
+		homeName = match.HomeTeam.Name
+	}
+	awayName := ""
+	if match.AwayTeam != nil {
+		awayName = match.AwayTeam.Name
+	}
+	fieldName := ""
+	if match.Field != nil {
+		fieldName = match.Field.Name
+	}
+
+	return dtos.MatchResponse{
+		ID:                 match.ID,
+		TournamentID:       match.TournamentID,
+		HomeTeamID:         match.HomeTeamID,
+		AwayTeamID:         match.AwayTeamID,
+		HomeTeamName:       homeName,
+		AwayTeamName:       awayName,
+		FieldID:            match.FieldID,
+		FieldName:          fieldName,
+		EstimatedStartTime: match.EstimatedStartTime,
+		ActualStartTime:    match.ActualStartTime,
+		ExtraMinutes:       match.ExtraMinutes,
+		Status:             match.Status,
+		HomeScore:          match.HomeScore,
+		AwayScore:          match.AwayScore,
+		CreatedAt:          match.CreatedAt,
+	}
+}
+
+func ToMatchResponseList(matches []models.Match) []dtos.MatchResponse {
+	res := make([]dtos.MatchResponse, len(matches))
+	for i, m := range matches {
+		res[i] = ToMatchResponse(m)
+	}
+	return res
+}
+
+func ToMatchEventModel(req dtos.MatchEventRequest) models.MatchEvent {
+	return models.MatchEvent{
+		TeamID:      req.TeamID,
+		PlayerID:    req.PlayerID,
+		Type:        req.Type,
+		Minute:      req.Minute,
+		Description: req.Description,
+		FineAmount:  req.FineAmount,
+	}
+}
+
+func ToMatchEventResponse(event models.MatchEvent) dtos.MatchEventResponse {
+	teamName := ""
+	if event.TeamID != 0 {
+		// This requires preloading
+	}
+	playerName := ""
+	return dtos.MatchEventResponse{
+		ID:          event.ID,
+		TeamID:      event.TeamID,
+		TeamName:    teamName,
+		PlayerID:    event.PlayerID,
+		PlayerName:  playerName,
+		Type:        event.Type,
+		Minute:      event.Minute,
+		Description: event.Description,
+		FineAmount:  event.FineAmount,
+	}
+}
+
+func ToLineupResponse(lineup models.MatchLineup) dtos.LineupResponse {
+	return dtos.LineupResponse{
+		PlayerID: lineup.PlayerID,
+		TeamID:   lineup.TeamID,
+		Position: lineup.Position,
 	}
 }

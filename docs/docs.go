@@ -24,6 +24,88 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/audit-logs": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Retrieve system-wide audit logs (Admin only)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get all audit logs",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_AuditLogResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/fields": {
+            "get": {
+                "description": "Get all registered venues",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "fields"
+                ],
+                "summary": "List all fields",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_FieldResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Register a new venue/field (Admin/Staff only)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "fields"
+                ],
+                "summary": "Create a field",
+                "parameters": [
+                    {
+                        "description": "Field data",
+                        "name": "field",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.FieldRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_FieldResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/login": {
             "post": {
                 "description": "Authenticate a user and return a JWT token",
@@ -53,6 +135,217 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_LoginResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/matches": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Create a new match record (Admin/Staff only)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matches"
+                ],
+                "summary": "Schedule a match",
+                "parameters": [
+                    {
+                        "description": "Match data",
+                        "name": "match",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/matches/{id}": {
+            "get": {
+                "description": "Get full details of a match including events and lineups",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matches"
+                ],
+                "summary": "Get match details",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Match ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchDetailsResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Update score, status, or times (Staff/Admin only)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matches"
+                ],
+                "summary": "Update match details",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Match ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Update data",
+                        "name": "match",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchUpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/matches/{id}/events": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Register a goal, card, foul or fine (Staff only)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matches"
+                ],
+                "summary": "Register a match event",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Match ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Event data",
+                        "name": "event",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchEventRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchEventResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/matches/{id}/teams/{team_id}/lineup": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Managers can define positions for their players in a specific match",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "matches"
+                ],
+                "summary": "Set player position for a match",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Match ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Team ID",
+                        "name": "team_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Lineup data",
+                        "name": "lineup",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.LineupRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-string"
                         }
                     }
                 }
@@ -547,9 +840,233 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/tournaments/{id}/generate-fixtures": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Automatically generate match schedule (Admin/Staff only)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tournaments"
+                ],
+                "summary": "Generate tournament fixtures",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Tournament ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-string"
+                        }
+                    }
+                }
+            }
+        },
+        "/tournaments/{id}/groups": {
+            "get": {
+                "description": "Get all groups for a tournament",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tournaments"
+                ],
+                "summary": "List tournament groups",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Tournament ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentGroupResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Create a new group and assign teams (Admin/Staff only)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tournaments"
+                ],
+                "summary": "Create a tournament group",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Tournament ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Group data",
+                        "name": "group",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentGroupResponse"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentGroupResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tournaments/{id}/player-stats": {
+            "get": {
+                "description": "Get top scorers and card leaders for a tournament",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tournaments"
+                ],
+                "summary": "Get player statistics",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Tournament ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_PlayerStatsResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/tournaments/{id}/standings": {
+            "get": {
+                "description": "Calculate and return the standings table for a tournament",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tournaments"
+                ],
+                "summary": "Get tournament standings",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Tournament ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_StandingsResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.AuditLogResponse": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "entity": {
+                    "type": "string"
+                },
+                "entity_id": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "new_value": {
+                    "type": "string"
+                },
+                "old_value": {
+                    "type": "string"
+                },
+                "timestamp": {
+                    "type": "string"
+                },
+                "user_email": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_AuditLogResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.AuditLogResponse"
+                    }
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_FieldResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.FieldResponse"
+                    }
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
         "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_MonitoringTeamStatus": {
             "type": "object",
             "properties": {
@@ -595,6 +1112,36 @@ const docTemplate = `{
                 "meta": {}
             }
         },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_PlayerStatsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerStatsResponse"
+                    }
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentGroupResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentGroupResponse"
+                    }
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
         "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentResponse": {
             "type": "object",
             "properties": {
@@ -610,11 +1157,59 @@ const docTemplate = `{
                 "meta": {}
             }
         },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_FieldResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.FieldResponse"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
         "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_LoginResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.LoginResponse"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchDetailsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchDetailsResponse"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchEventResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchEventResponse"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_MatchResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchResponse"
                 },
                 "message": {
                     "type": "string"
@@ -646,11 +1241,35 @@ const docTemplate = `{
                 "meta": {}
             }
         },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_StandingsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.StandingsResponse"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
         "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TeamResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TeamResponse"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_TournamentGroupResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentGroupResponse"
                 },
                 "message": {
                     "type": "string"
@@ -682,6 +1301,96 @@ const docTemplate = `{
                 "meta": {}
             }
         },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-string": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.FieldRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "capacity": {
+                    "type": "integer",
+                    "example": 500
+                },
+                "location": {
+                    "type": "string",
+                    "example": "North Wing"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Main Stadium"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.FieldResponse": {
+            "type": "object",
+            "properties": {
+                "capacity": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "location": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.LineupRequest": {
+            "type": "object",
+            "required": [
+                "player_id",
+                "position"
+            ],
+            "properties": {
+                "player_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "position": {
+                    "type": "string",
+                    "example": "Goalkeeper"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.LineupResponse": {
+            "type": "object",
+            "properties": {
+                "player_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "player_name": {
+                    "type": "string",
+                    "example": "Cristiano Ronaldo"
+                },
+                "position": {
+                    "type": "string",
+                    "example": "Goalkeeper"
+                },
+                "team_id": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
         "github_com_baldomerocho_copafutbol_internal_api_dtos.LoginResponse": {
             "type": "object",
             "properties": {
@@ -691,6 +1400,236 @@ const docTemplate = `{
                 },
                 "user": {
                     "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.UserResponse"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.MatchDetailsResponse": {
+            "type": "object",
+            "properties": {
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchEventResponse"
+                    }
+                },
+                "lineups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.LineupResponse"
+                    }
+                },
+                "match": {
+                    "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.MatchResponse"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.MatchEventRequest": {
+            "type": "object",
+            "required": [
+                "minute",
+                "team_id",
+                "type"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "Goal scored by player 10"
+                },
+                "fine_amount": {
+                    "type": "number",
+                    "example": 50
+                },
+                "minute": {
+                    "type": "integer",
+                    "example": 45
+                },
+                "player_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "team_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_models.MatchEventType"
+                        }
+                    ],
+                    "example": "goal"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.MatchEventResponse": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "example": "Goal scored by player 10"
+                },
+                "fine_amount": {
+                    "type": "number",
+                    "example": 50
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 201
+                },
+                "minute": {
+                    "type": "integer",
+                    "example": 45
+                },
+                "player_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "player_name": {
+                    "type": "string",
+                    "example": "Cristiano Ronaldo"
+                },
+                "team_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "team_name": {
+                    "type": "string",
+                    "example": "Real Madrid CF"
+                },
+                "type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_models.MatchEventType"
+                        }
+                    ],
+                    "example": "goal"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.MatchRequest": {
+            "type": "object",
+            "required": [
+                "away_team_id",
+                "estimated_start_time",
+                "home_team_id",
+                "tournament_id"
+            ],
+            "properties": {
+                "away_team_id": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "estimated_start_time": {
+                    "type": "string",
+                    "example": "2026-06-01T15:00:00Z"
+                },
+                "field_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "home_team_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "tournament_id": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.MatchResponse": {
+            "type": "object",
+            "properties": {
+                "actual_start_time": {
+                    "type": "string",
+                    "example": "2026-06-01T15:05:00Z"
+                },
+                "away_score": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "away_team_id": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "away_team_name": {
+                    "type": "string",
+                    "example": "FC Barcelona"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "estimated_start_time": {
+                    "type": "string",
+                    "example": "2026-06-01T15:00:00Z"
+                },
+                "extra_minutes": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "field_id": {
+                    "type": "integer"
+                },
+                "field_name": {
+                    "type": "string",
+                    "example": "Main Stadium"
+                },
+                "home_score": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "home_team_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "home_team_name": {
+                    "type": "string",
+                    "example": "Real Madrid CF"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_models.MatchStatus"
+                        }
+                    ],
+                    "example": "scheduled"
+                },
+                "tournament_id": {
+                    "type": "integer",
+                    "example": 1
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.MatchUpdateRequest": {
+            "type": "object",
+            "properties": {
+                "actual_start_time": {
+                    "type": "string",
+                    "example": "2026-06-01T15:05:00Z"
+                },
+                "away_score": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "extra_minutes": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "home_score": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_models.MatchStatus"
+                        }
+                    ],
+                    "example": "live"
                 }
             }
         },
@@ -772,6 +1711,9 @@ const docTemplate = `{
                     "type": "string",
                     "example": "PAY-123456"
                 },
+                "match_event_id": {
+                    "type": "integer"
+                },
                 "team_id": {
                     "type": "integer",
                     "example": 1
@@ -811,6 +1753,9 @@ const docTemplate = `{
                 "manager_id": {
                     "type": "integer",
                     "example": 1
+                },
+                "match_event_id": {
+                    "type": "integer"
                 },
                 "status": {
                     "allOf": [
@@ -875,6 +1820,110 @@ const docTemplate = `{
                 "team_id": {
                     "type": "integer",
                     "example": 1
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerStatsResponse": {
+            "type": "object",
+            "properties": {
+                "goals": {
+                    "type": "integer"
+                },
+                "player_id": {
+                    "type": "integer"
+                },
+                "player_name": {
+                    "type": "string"
+                },
+                "reds": {
+                    "type": "integer"
+                },
+                "team_name": {
+                    "type": "string"
+                },
+                "yellows": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.StandingsEntry": {
+            "type": "object",
+            "properties": {
+                "draws": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "fair_play_score": {
+                    "description": "Penalty points",
+                    "type": "integer",
+                    "example": -8
+                },
+                "goal_difference": {
+                    "type": "integer",
+                    "example": 15
+                },
+                "goals_against": {
+                    "type": "integer",
+                    "example": 10
+                },
+                "goals_for": {
+                    "type": "integer",
+                    "example": 25
+                },
+                "losses": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "matches_played": {
+                    "type": "integer",
+                    "example": 10
+                },
+                "points": {
+                    "type": "integer",
+                    "example": 23
+                },
+                "red_cards": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "suspended": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "team_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "team_name": {
+                    "type": "string",
+                    "example": "Real Madrid CF"
+                },
+                "wins": {
+                    "type": "integer",
+                    "example": 7
+                },
+                "yellow_cards": {
+                    "type": "integer",
+                    "example": 5
+                }
+            }
+        },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.StandingsResponse": {
+            "type": "object",
+            "properties": {
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.StandingsEntry"
+                    }
+                },
+                "tournament_id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "tournament_name": {
+                    "type": "string",
+                    "example": "Summer Cup"
                 }
             }
         },
@@ -947,6 +1996,24 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentGroupResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Group A"
+                },
+                "teams": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TeamResponse"
+                    }
+                }
+            }
+        },
         "github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentRequest": {
             "type": "object",
             "required": [
@@ -975,6 +2042,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentExtraPriceRequest"
                     }
                 },
+                "fair_play_enabled": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "location": {
                     "type": "string",
                     "example": "Madrid Sports Complex"
@@ -991,6 +2062,14 @@ const docTemplate = `{
                     "type": "string",
                     "example": "2026-05-15T00:00:00Z"
                 },
+                "scheduling_day": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "scheduling_start_hour": {
+                    "type": "integer",
+                    "example": 9
+                },
                 "start_date": {
                     "type": "string",
                     "example": "2026-06-01T00:00:00Z"
@@ -998,6 +2077,18 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "upcoming"
+                },
+                "type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_models.TournamentType"
+                        }
+                    ],
+                    "example": "league"
+                },
+                "yellow_card_threshold": {
+                    "type": "integer",
+                    "example": 3
                 }
             }
         },
@@ -1028,6 +2119,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentExtraPriceResponse"
                     }
                 },
+                "fair_play_enabled": {
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "integer",
                     "example": 1
@@ -1047,6 +2141,12 @@ const docTemplate = `{
                 "payment_deadline": {
                     "type": "string"
                 },
+                "scheduling_day": {
+                    "type": "integer"
+                },
+                "scheduling_start_hour": {
+                    "type": "integer"
+                },
                 "start_date": {
                     "type": "string",
                     "example": "2026-06-01T00:00:00Z"
@@ -1054,6 +2154,17 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "upcoming"
+                },
+                "type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_baldomerocho_copafutbol_internal_models.TournamentType"
+                        }
+                    ],
+                    "example": "league"
+                },
+                "yellow_card_threshold": {
+                    "type": "integer"
                 }
             }
         },
@@ -1082,6 +2193,36 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_baldomerocho_copafutbol_internal_models.MatchEventType": {
+            "type": "string",
+            "enum": [
+                "goal",
+                "yellow_card",
+                "red_card",
+                "foul",
+                "fine"
+            ],
+            "x-enum-varnames": [
+                "EventGoal",
+                "EventYellowCard",
+                "EventRedCard",
+                "EventFoul",
+                "EventFine"
+            ]
+        },
+        "github_com_baldomerocho_copafutbol_internal_models.MatchStatus": {
+            "type": "string",
+            "enum": [
+                "scheduled",
+                "live",
+                "finished"
+            ],
+            "x-enum-varnames": [
+                "MatchScheduled",
+                "MatchLive",
+                "MatchFinished"
+            ]
+        },
         "github_com_baldomerocho_copafutbol_internal_models.PaymentStatus": {
             "type": "string",
             "enum": [
@@ -1105,11 +2246,26 @@ const docTemplate = `{
             "type": "string",
             "enum": [
                 "enrollment",
-                "extra"
+                "extra",
+                "fine"
             ],
             "x-enum-varnames": [
                 "PaymentTypeEnrollment",
-                "PaymentTypeExtra"
+                "PaymentTypeExtra",
+                "PaymentTypeFine"
+            ]
+        },
+        "github_com_baldomerocho_copafutbol_internal_models.TournamentType": {
+            "type": "string",
+            "enum": [
+                "league",
+                "knockout",
+                "hybrid"
+            ],
+            "x-enum-varnames": [
+                "TypeLeague",
+                "TypeKnockout",
+                "TypeHybrid"
             ]
         },
         "github_com_baldomerocho_copafutbol_internal_models.UserRole": {
