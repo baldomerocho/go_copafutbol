@@ -20,19 +20,29 @@ type headToHead struct {
 	goalsAgainst map[uint]int
 }
 
-// CalculateStandings ranks the given teams using the tournament's own point
-// values and tiebreaker chain, over its finished matches. Pass groupID to limit
-// the table to one group, or nil for the whole tournament.
+// Calculate ranks the given teams using the tournament's own point values and
+// tiebreaker chain, over its finished matches. Pass groupID to limit the table to
+// one group, or nil for the whole tournament.
 func Calculate(tournament models.Tournament, groupID *uint, teams []models.Team) []dtos.StandingsEntry {
+	return CalculateFrom(tournament, teams, finishedMatches(tournament.ID, groupID))
+}
+
+// finishedMatches loads the results a table is built from, newest last.
+func finishedMatches(tournamentID uint, groupID *uint) []models.Match {
 	query := db.DB.Preload("Events").
-		Where("tournament_id = ? AND status = ?", tournament.ID, models.MatchFinished)
+		Where("tournament_id = ? AND status = ?", tournamentID, models.MatchFinished)
 	if groupID != nil {
 		query = query.Where("group_id = ?", *groupID)
 	}
 
 	var matches []models.Match
 	query.Order("estimated_start_time asc, id asc").Find(&matches)
+	return matches
+}
 
+// CalculateFrom is the pure ranking function: given the teams and the finished
+// matches, it produces the table. Calculate wraps it with the database read.
+func CalculateFrom(tournament models.Tournament, teams []models.Team, matches []models.Match) []dtos.StandingsEntry {
 	stats := make(map[uint]*dtos.StandingsEntry, len(teams))
 	form := make(map[uint][]string, len(teams))
 	for _, team := range teams {

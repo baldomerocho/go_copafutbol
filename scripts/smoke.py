@@ -226,7 +226,84 @@ print("\nEstadísticas")
 status, payload = call("GET", f"/public/tournaments/{tid}/player-stats", expect=200)
 check("estadísticas de jugador responden", isinstance(payload.get("data"), list))
 
+# --- Fase eliminatoria ---
+print("\nFase eliminatoria")
+status, payload = call("POST", "/admin/tournaments", {
+    "name": "Smoke Copa", "type": "hybrid", "status": "ongoing",
+    "start_date": "2026-09-05T00:00:00Z",
+    "advancing_count": 2, "knockout_legs": 2, "third_place_match": True,
+    "scheduling_day": 6, "scheduling_start_hour": 9, "slot_interval_minutes": 60,
+    "days_between_rounds": 7, "registration_open": True, "allow_late_payment": True,
+}, expect=201)
+cup_id = (payload.get("data") or {}).get("id")
+check("torneo de copa creado", bool(cup_id))
+
+cup_teams = []
+for name in ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete", "Ocho"]:
+    status, payload = call("POST", "/admin/teams",
+                           {"name": f"Copa {name}", "manager_id": 1, "tournament_id": cup_id}, expect=201)
+    cup_teams.append((payload.get("data") or {}).get("id"))
+
+call("POST", f"/admin/tournaments/{cup_id}/groups/auto", {"group_count": 2, "shuffle": False}, expect=200)
+status, payload = call("POST", f"/admin/tournaments/{cup_id}/generate-fixtures", expect=200)
+group_matches = payload.get("data") or []
+check("fase de grupos generada", len(group_matches) == 12, f"{len(group_matches)} partidos")
+
+
+def finish(match_id, home_goals, away_goals):
+    """Records a result the way the console does: goals first, then the whistle."""
+    detail = call("GET", f"/public/matches/{match_id}")[1].get("data", {}).get("match", {})
+    for _ in range(home_goals):
+        call("POST", f"/admin/matches/{match_id}/events",
+             {"team_id": detail["home_team_id"], "type": "goal", "minute": 10}, expect=201)
+    for _ in range(away_goals):
+        call("POST", f"/admin/matches/{match_id}/events",
+             {"team_id": detail["away_team_id"], "type": "goal", "minute": 20}, expect=201)
+    call("PATCH", f"/admin/matches/{match_id}", {"status": "finished"}, expect=200)
+
+
+# Give every team a different number of wins so the table has no ties.
+for i, match in enumerate(group_matches):
+    finish(match["id"], 2 if i % 2 == 0 else 0, 0 if i % 2 == 0 else 1)
+
+status, payload = call("POST", f"/admin/tournaments/{cup_id}/generate-knockout", expect=200)
+semis = payload.get("data") or []
+check("semifinales a doble partido", len(semis) == 4, f"{len(semis)} partidos para 2 llaves")
+check("la vuelta invierte la localía",
+      any(m["round"] == 2 for m in semis) and any(m["round"] == 1 for m in semis))
+
+status, payload = call("POST", f"/admin/tournaments/{cup_id}/generate-knockout")
+check("no regenera una ronda sin terminar", status in (400, 409),
+      f"status={status} · {payload.get('message')}")
+
+# Resolve both ties on aggregate: the away team of leg 1 wins each.
+first_legs = sorted([m for m in semis if m["round"] == 1], key=lambda m: m["id"])
+second_legs = sorted([m for m in semis if m["round"] == 2], key=lambda m: m["id"])
+for one, two in zip(first_legs, second_legs):
+    finish(one["id"], 0, 1)   # visitante gana 1-0
+    finish(two["id"], 0, 2)   # y gana la vuelta 2-0 como local
+
+status, payload = call("POST", f"/admin/tournaments/{cup_id}/generate-knockout", expect=200)
+final_round = payload.get("data") or []
+check("final generada", any(m["stage"] == "final" for m in final_round))
+check("final a partido único", len([m for m in final_round if m["stage"] == "final"]) == 1)
+check("partido por el tercer lugar", any(m["stage"] == "third-place" for m in final_round),
+      str([m["stage"] for m in final_round]))
+
+finalists = {m["home_team_id"] for m in final_round if m["stage"] == "final"} | \
+            {m["away_team_id"] for m in final_round if m["stage"] == "final"}
+third_place = {m["home_team_id"] for m in final_round if m["stage"] == "third-place"} | \
+              {m["away_team_id"] for m in final_round if m["stage"] == "third-place"}
+check("los finalistas no juegan el tercer lugar", not (finalists & third_place))
+
+status, payload = call("GET", f"/public/tournaments/{cup_id}/bracket", expect=200)
+rounds = payload.get("data") or []
+check("bracket ordenado por ronda", [r["stage"] for r in rounds] == ["semi-final", "third-place", "final"],
+      str([r["stage"] for r in rounds]))
+
 print("\nLimpieza")
+status, _ = call("DELETE", f"/admin/tournaments/{cup_id}", expect=200)
+check("borrar copa en cascada", status == 200)
 status, _ = call("DELETE", f"/admin/tournaments/{tid}", expect=200)
 check("borrar torneo en cascada", status == 200)
 status, _ = call("GET", f"/public/tournaments/{tid}")

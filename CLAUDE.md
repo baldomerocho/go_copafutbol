@@ -98,7 +98,7 @@ JWT HS256 signed with `JWTSecret`, 72h expiry, claims `{user_id, role}`. `middle
 
 - **Standings** — `internal/services/tournament/standings.go`. One calculator for the whole app: the public table, the dashboards and knockout seeding all call `tournament.Calculate` / `tournament.Tables`, so a ranking change cannot leave a caller behind. Points come from `Tournament.PointsFor`; ties break through the configured chain, including a real head-to-head comparison over the matches between the two teams; fair play subtracts the configured penalty per card.
 - **Fixtures** — `internal/services/tournament/fixtures.go`. Circle-method round robin with a bye slot for odd counts, venues alternating per round, and the mirrored second half appended when `DoubleRound` is set. **Slots are handed out per matchday across every group at once** — scheduling each group independently puts two groups on the same field at the same hour.
-- **Knockout** — `MatchHandler.GenerateKnockout` seeds from the group tables (every group's 1st, then every 2nd…) and pairs best against worst. Once a knockout round is fully played it advances the winners into the next stage instead of re-seeding from the groups.
+- **Knockout** — `MatchHandler.GenerateKnockout` seeds from the group tables (every group's 1st, then every 2nd…) and pairs best against worst. Once a round is fully played it advances the winners instead of re-seeding from the groups. `KnockoutLegs = 2` lays out a return leg with the venues swapped, and `tieWinners` resolves ties on aggregate — reading a single leg would name the wrong winner. The final is always one match; `ThirdPlaceMatch` adds a match between the semi-final losers alongside it.
 - **Live match** — `MatchEventHandler.Create` moves the scoreboard when the event is a goal, and applies the tournament's discipline rules: a red card suspends for `RedSuspensionGames`; yellows suspend on every full multiple of `YellowCardThreshold`. `MatchEventHandler.Delete` reverses both. Finishing a match (`MatchHandler.Update`) serves one game of every active suspension of the two teams involved.
 - **Lineups** — `LineupHandler` refuses players who belong to another team or are serving a suspension. Managers may only set their own team's lineup.
 - **Payments** — `PaymentHandler.Create` records everything as `pending`, but auto-rejects enrollment payments once `PaymentDeadline` has passed or `MaxTeams` is reached. Approving a `fine` payment sets `is_paid` on the linked `MatchEvent`. `TeamHandler.Enroll` requires `RegistrationOpen`, plus an approved enrollment payment and one approved payment per `ExtraPrice` unless `AllowLatePayment` is set.
@@ -111,9 +111,13 @@ JWT HS256 signed with `JWTSecret`, 72h expiry, claims `{user_id, role}`. `middle
 - Commit messages: Conventional Commits, English, sentence-case description. CI reads `[change major|minor|patch]` / `[skip version]` markers from the push commit to decide the release tag.
 - Code, identifiers and comments in English; catalog labels and user-facing notification copy in Spanish.
 
+## Testing
+
+`internal/services/tournament` and the knockout resolver have unit tests that need no database — the ranking function was split into `Calculate` (reads the DB) and `CalculateFrom` (pure) precisely so the rules can be tested directly. `scripts/smoke.py` drives the whole product over HTTP: a tournament with custom points and tiebreakers, groups, a generated calendar, a live match with goals, cards and suspensions, the standings, and a full cup from group stage to two-legged semis, final and third-place match. Run it against a local API or the tunnel before shipping anything that touches the engine.
+
 ## Still open
 
 - `MatchEvent.Minute` is not validated against the tournament's `MatchDurationMinutes`.
-- `KnockoutLegs` and `ThirdPlaceMatch` are stored and editable but the generator still produces single-leg rounds and no third-place match.
+- A tie that ends level on aggregate has no resolution: `tieWinners` refuses to pick a winner rather than guessing. Away goals, extra time and penalties are unimplemented, so the organizer has to edit a score.
 - No pagination anywhere: `BaseResponse.meta` is typed on both sides but the API never fills it.
-- No test files yet. `scripts/smoke.py` is the end-to-end safety net; CI runs `go test ./...` against an empty set.
+- The handlers themselves have no tests; the coverage is in the engine and the smoke script.

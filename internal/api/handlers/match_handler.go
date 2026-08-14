@@ -115,6 +115,10 @@ func (h *MatchHandler) Update(c echo.Context) error {
 	before := match
 	wasFinished := match.Status == models.MatchFinished
 
+	// Only a change of slot can create a clash. Recording a result must never be
+	// refused because of one, since the match has already been played.
+	rescheduled := req.EstimatedStartTime != nil || req.FieldID != nil
+
 	if req.EstimatedStartTime != nil {
 		match.EstimatedStartTime = *req.EstimatedStartTime
 	}
@@ -143,7 +147,7 @@ func (h *MatchHandler) Update(c echo.Context) error {
 		match.ActualStartTime = &now
 	}
 
-	if match.FieldID != nil && *match.FieldID != 0 {
+	if rescheduled && match.FieldID != nil && *match.FieldID != 0 {
 		occupied, err := isFieldOccupied(*match.FieldID, match.EstimatedStartTime, tournament.MatchDuration(), match.ID)
 		if err != nil {
 			return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not validate field availability", nil))
@@ -515,19 +519,29 @@ func (h *MatchHandler) GenerateKnockout(c echo.Context) error {
 	scheduler := tsvc.NewSlotScheduler(tournament, fields)
 
 	// Standard bracket seeding: best against worst, so the top seeds meet last.
-	var generated []models.Match
+	var ties [][2]uint
 	for i, j := 0, len(qualifiers)-1; i < j; i, j = i+1, j-1 {
-		slot, fieldID := scheduler.Next(kickoff)
-		generated = append(generated, models.Match{
-			TournamentID:       tournament.ID,
-			Stage:              stage,
-			Round:              1,
-			HomeTeamID:         qualifiers[i],
-			AwayTeamID:         qualifiers[j],
-			FieldID:            &fieldID,
-			EstimatedStartTime: slot,
-			Status:             models.MatchScheduled,
-		})
+		ties = append(ties, [2]uint{qualifiers[i], qualifiers[j]})
+	}
+
+	generated := scheduleTies(tournament, stage, ties, scheduler, kickoff)
+
+	// The third-place match is played alongside the final, between the teams the
+	// semi-finals eliminated.
+	if stage == models.StageFinal && tournament.ThirdPlaceMatch {
+		if losers := semiFinalLosers(tournament.ID); len(losers) == 2 {
+			slot, fieldID := scheduler.Next(kickoff)
+			generated = append(generated, models.Match{
+				TournamentID:       tournament.ID,
+				Stage:              models.StageThirdPlace,
+				Round:              1,
+				HomeTeamID:         losers[0],
+				AwayTeamID:         losers[1],
+				FieldID:            &fieldID,
+				EstimatedStartTime: slot,
+				Status:             models.MatchScheduled,
+			})
+		}
 	}
 
 	if err := db.DB.Create(&generated).Error; err != nil {
@@ -539,6 +553,136 @@ func (h *MatchHandler) GenerateKnockout(c echo.Context) error {
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(reloadMatches(generated),
 		fmt.Sprintf("%s generated with %d matches", stage, len(generated)), nil))
+}
+
+// tieWinners resolves a knockout round into the teams that go through. A single
+// match is decided by its score; two legs are decided on aggregate, which is why
+// the legs have to be folded together before a winner exists.
+func tieWinners(matches []models.Match) ([]uint, error) {
+	type tie struct {
+		teams  [2]uint
+		goals  map[uint]int
+		played int
+	}
+
+	// Both legs of a tie share the same pair of teams, so an order-independent
+	// key groups them without needing a tie id on the row.
+	order := []string{}
+	ties := map[string]*tie{}
+
+	for _, m := range matches {
+		low, high := m.HomeTeamID, m.AwayTeamID
+		if low > high {
+			low, high = high, low
+		}
+		key := fmt.Sprintf("%d-%d", low, high)
+
+		current, ok := ties[key]
+		if !ok {
+			current = &tie{teams: [2]uint{low, high}, goals: map[uint]int{}}
+			ties[key] = current
+			order = append(order, key)
+		}
+
+		current.goals[m.HomeTeamID] += m.HomeScore
+		current.goals[m.AwayTeamID] += m.AwayScore
+		current.played++
+	}
+
+	winners := make([]uint, 0, len(order))
+	for _, key := range order {
+		t := ties[key]
+		first, second := t.teams[0], t.teams[1]
+
+		switch {
+		case t.goals[first] > t.goals[second]:
+			winners = append(winners, first)
+		case t.goals[second] > t.goals[first]:
+			winners = append(winners, second)
+		default:
+			return nil, fmt.Errorf("a tie ended level on aggregate (%d-%d) and has no winner recorded",
+				t.goals[first], t.goals[second])
+		}
+	}
+
+	return winners, nil
+}
+
+// scheduleTies turns pairings into matches, laying out a second leg with the
+// venues swapped when the tournament plays two-legged ties.
+func scheduleTies(tournament models.Tournament, stage models.MatchStage, ties [][2]uint,
+	scheduler *tsvc.SlotScheduler, kickoff time.Time) []models.Match {
+
+	legs := tournament.KnockoutLegs
+	if legs < 1 || legs > 2 {
+		legs = 1
+	}
+	// The final is always a single match, whatever the rest of the bracket does.
+	if stage == models.StageFinal {
+		legs = 1
+	}
+
+	var generated []models.Match
+	for leg := 1; leg <= legs; leg++ {
+		legDate := kickoff
+		if leg > 1 {
+			legDate = kickoff.AddDate(0, 0, tsvc.DaysBetweenRounds(tournament))
+			scheduler.Reset()
+		}
+
+		for _, tie := range ties {
+			home, away := tie[0], tie[1]
+			if leg == 2 {
+				home, away = away, home
+			}
+
+			slot, fieldID := scheduler.Next(legDate)
+			generated = append(generated, models.Match{
+				TournamentID:       tournament.ID,
+				Stage:              stage,
+				Round:              leg,
+				HomeTeamID:         home,
+				AwayTeamID:         away,
+				FieldID:            &fieldID,
+				EstimatedStartTime: slot,
+				Status:             models.MatchScheduled,
+			})
+		}
+	}
+
+	return generated
+}
+
+// semiFinalLosers returns the two teams the semi-finals knocked out. It resolves
+// each tie the same way the bracket does, so a two-legged semi yields one loser,
+// not one per leg.
+func semiFinalLosers(tournamentID uint) []uint {
+	var matches []models.Match
+	db.DB.Where("tournament_id = ? AND stage = ? AND status = ?",
+		tournamentID, models.StageSemi, models.MatchFinished).
+		Order("id asc").Find(&matches)
+
+	winners, err := tieWinners(matches)
+	if err != nil {
+		return nil
+	}
+
+	won := make(map[uint]bool, len(winners))
+	for _, id := range winners {
+		won[id] = true
+	}
+
+	var losers []uint
+	seen := map[uint]bool{}
+	for _, m := range matches {
+		for _, id := range []uint{m.HomeTeamID, m.AwayTeamID} {
+			if !won[id] && !seen[id] {
+				seen[id] = true
+				losers = append(losers, id)
+			}
+		}
+	}
+	return losers
 }
 
 // reloadMatches re-reads freshly created matches with their relations, so the
@@ -579,19 +723,15 @@ func knockoutQualifiers(tournament models.Tournament) ([]uint, string, error) {
 			return nil, "", fmt.Errorf("the tournament already has a final")
 		}
 
-		winners := make([]uint, 0, len(matches))
 		for _, m := range matches {
 			if m.Status != models.MatchFinished {
 				return nil, "", fmt.Errorf("the %s round is not finished yet", stage)
 			}
-			if m.HomeScore == m.AwayScore {
-				return nil, "", fmt.Errorf("a %s match ended level and has no winner recorded", stage)
-			}
-			if m.HomeScore > m.AwayScore {
-				winners = append(winners, m.HomeTeamID)
-			} else {
-				winners = append(winners, m.AwayTeamID)
-			}
+		}
+
+		winners, err := tieWinners(matches)
+		if err != nil {
+			return nil, "", fmt.Errorf("%s: %w", stage, err)
 		}
 		return winners, string(stage) + " winners", nil
 	}

@@ -124,8 +124,10 @@ type SlotScheduler struct {
 }
 
 func NewSlotScheduler(t models.Tournament, fields []models.Field) *SlotScheduler {
+	// Consecutive slots on one field must be at least a full match apart, or the
+	// generator lays out fixtures that overlap on the same pitch.
 	interval := time.Duration(t.SlotIntervalMinutes) * time.Minute
-	if interval <= 0 {
+	if interval < t.MatchDuration() {
 		interval = t.MatchDuration()
 	}
 	return &SlotScheduler{fields: fields, interval: interval}
