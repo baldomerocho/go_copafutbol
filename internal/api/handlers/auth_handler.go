@@ -16,11 +16,13 @@ import (
 
 type AuthHandler struct{}
 
+// RegisterRequest is the public sign-up payload. It deliberately carries no role:
+// self-registration always produces a manager. Staff and admin accounts are
+// created from /admin/users or /staff/managers by someone already authorized.
 type RegisterRequest struct {
-	Name     string          `json:"name" validate:"required" example:"John Doe"`
-	Email    string          `json:"email" validate:"required,email" example:"john@example.com"`
-	Password string          `json:"password" validate:"required,min=6" example:"secret123"`
-	Role     models.UserRole `json:"role" example:"manager"`
+	Name     string `json:"name" validate:"required" example:"John Doe"`
+	Email    string `json:"email" validate:"required,email" example:"john@example.com"`
+	Password string `json:"password" validate:"required,min=6" example:"secret123"`
 }
 
 type LoginRequest struct {
@@ -52,7 +54,7 @@ func (h *AuthHandler) Register(c echo.Context) error {
 		Name:     req.Name,
 		Email:    req.Email,
 		Password: string(hashedPassword),
-		Role:     req.Role,
+		Role:     models.RoleManager,
 	}
 
 	if err := db.DB.Create(&user).Error; err != nil {

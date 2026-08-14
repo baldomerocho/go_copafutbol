@@ -6,26 +6,29 @@ import (
 	"github.com/baldomerocho/copafutbol/internal/api"
 	"github.com/baldomerocho/copafutbol/internal/config"
 	"github.com/baldomerocho/copafutbol/internal/db"
+	"github.com/baldomerocho/copafutbol/internal/seeder"
 	"github.com/baldomerocho/copafutbol/internal/services/notifications"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 )
 
-// @title Copafutbol API
+// @title Copa Fútbol API
 // @version 1.0
-// @description API for managing football tournaments.
-// @termsOfService http://swagger.io/terms/
+// @description API for running amateur football championships: tournaments, teams,
+// @description enrollment, payments, fixtures, live match events and standings.
+// @description Every competition rule — points, tiebreakers, card thresholds,
+// @description scheduling cadence — is configured per tournament.
 
-// @contact.name API Support
-// @contact.url http://www.swagger.io/support
-// @contact.email support@swagger.io
+// @contact.name Copa Fútbol
+// @contact.email devmarvinlopez@gmail.com
 
-// @license.name Apache 2.0
-// @license.url http://www.apache.org/licenses/LICENSE-2.0.html
-
-// @host localhost:8022
+// @host app-dev-clubfutbol.server.gt
+// @schemes https http
 // @BasePath /
-// @securityDefinitions.apikey BearerAuth
+
+// The name here must match the @Security annotation on the handlers, otherwise the
+// Swagger UI Authorize button does not attach the header.
+// @securityDefinitions.apikey Bearer
 // @in header
 // @name Authorization
 // @description Type "Bearer <token>" to authenticate.
@@ -37,6 +40,7 @@ func main() {
 	// Initialize database
 	db.InitDB()
 	db.Seed()
+	seeder.RunDemo()
 
 	// Initialize Notifications
 	notifications.Init()

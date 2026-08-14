@@ -26,33 +26,81 @@ func ToUserResponseList(users []models.User) []dtos.UserResponse {
 }
 
 // Tournament Mappers
+
+// ApplyTournamentRequest copies every editable field from the request onto the
+// model, filling in sane defaults for the numeric knobs a client may leave at
+// zero. Create and Update share it so both paths accept the same payload.
+func ApplyTournamentRequest(t *models.Tournament, req dtos.TournamentRequest) {
+	t.Name = req.Name
+	t.Season = req.Season
+	t.Description = req.Description
+	t.Location = req.Location
+	t.LogoURL = req.LogoURL
+
+	t.StartDate = req.StartDate
+	t.EndDate = req.EndDate
+	t.Type = defaultString(req.Type, models.TypeLeague)
+	t.Status = defaultString(req.Status, models.TournamentDraft)
+
+	t.DoubleRound = req.DoubleRound
+	t.AdvancingCount = defaultInt(req.AdvancingCount, 2)
+	t.KnockoutLegs = defaultInt(req.KnockoutLegs, 1)
+	t.ThirdPlaceMatch = req.ThirdPlaceMatch
+
+	t.PointsWin = defaultInt(req.PointsWin, 3)
+	t.PointsDraw = defaultInt(req.PointsDraw, 1)
+	t.PointsLoss = req.PointsLoss
+	t.Tiebreakers = req.Tiebreakers
+
+	t.FairPlayEnabled = req.FairPlayEnabled
+	t.FairPlayYellowPenalty = defaultInt(req.FairPlayYellowPenalty, 1)
+	t.FairPlayRedPenalty = defaultInt(req.FairPlayRedPenalty, 3)
+	t.YellowCardThreshold = defaultInt(req.YellowCardThreshold, 3)
+	t.YellowSuspensionGames = defaultInt(req.YellowSuspensionGames, 1)
+	t.RedSuspensionGames = defaultInt(req.RedSuspensionGames, 1)
+
+	t.MinPlayersPerTeam = defaultInt(req.MinPlayersPerTeam, 7)
+	t.MaxPlayersPerTeam = defaultInt(req.MaxPlayersPerTeam, 25)
+
+	t.SchedulingDay = req.SchedulingDay
+	t.SchedulingStartHour = defaultInt(req.SchedulingStartHour, 9)
+	t.MatchDurationMinutes = defaultInt(req.MatchDurationMinutes, 90)
+	t.SlotIntervalMinutes = defaultInt(req.SlotIntervalMinutes, 120)
+	t.DaysBetweenRounds = defaultInt(req.DaysBetweenRounds, 7)
+
+	t.RegistrationOpen = req.RegistrationOpen
+	t.EnrollmentPrice = req.EnrollmentPrice
+	t.MaxTeams = req.MaxTeams
+	t.AllowLatePayment = req.AllowLatePayment
+	t.PaymentDeadline = req.PaymentDeadline
+}
+
+func defaultInt(value, fallback int) int {
+	if value <= 0 {
+		return fallback
+	}
+	return value
+}
+
+func defaultString[T ~string](value, fallback T) T {
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
 func ToTournamentModel(req dtos.TournamentRequest) models.Tournament {
-	extraPrices := make([]models.TournamentExtraPrice, len(req.ExtraPrices))
+	var tournament models.Tournament
+	ApplyTournamentRequest(&tournament, req)
+
+	tournament.ExtraPrices = make([]models.TournamentExtraPrice, len(req.ExtraPrices))
 	for i, ep := range req.ExtraPrices {
-		extraPrices[i] = models.TournamentExtraPrice{
+		tournament.ExtraPrices[i] = models.TournamentExtraPrice{
 			Name:   ep.Name,
 			Amount: ep.Amount,
 		}
 	}
-	return models.Tournament{
-		Name:                req.Name,
-		Description:         req.Description,
-		Location:            req.Location,
-		StartDate:           req.StartDate,
-		EndDate:             req.EndDate,
-		Status:              req.Status,
-		Type:                req.Type,
-		FairPlayEnabled:     req.FairPlayEnabled,
-		SchedulingDay:       req.SchedulingDay,
-		SchedulingStartHour: req.SchedulingStartHour,
-		EnrollmentPrice:     req.EnrollmentPrice,
-		MaxTeams:            req.MaxTeams,
-		AllowLatePayment:    req.AllowLatePayment,
-		PaymentDeadline:     req.PaymentDeadline,
-		YellowCardThreshold: req.YellowCardThreshold,
-		AdvancingCount:      req.AdvancingCount,
-		ExtraPrices:         extraPrices,
-	}
+	return tournament
 }
 
 func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse {
@@ -65,25 +113,53 @@ func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse 
 		}
 	}
 	return dtos.TournamentResponse{
-		ID:                  tournament.ID,
-		Name:                tournament.Name,
-		Description:         tournament.Description,
-		Location:            tournament.Location,
-		StartDate:           tournament.StartDate,
-		EndDate:             tournament.EndDate,
-		Status:              tournament.Status,
-		Type:                tournament.Type,
-		FairPlayEnabled:     tournament.FairPlayEnabled,
-		SchedulingDay:       tournament.SchedulingDay,
-		SchedulingStartHour: tournament.SchedulingStartHour,
-		EnrollmentPrice:     tournament.EnrollmentPrice,
-		MaxTeams:            tournament.MaxTeams,
-		AllowLatePayment:    tournament.AllowLatePayment,
-		PaymentDeadline:     tournament.PaymentDeadline,
-		YellowCardThreshold: tournament.YellowCardThreshold,
-		AdvancingCount:      tournament.AdvancingCount,
-		ExtraPrices:         extraPrices,
-		CreatedAt:           tournament.CreatedAt,
+		ID:          tournament.ID,
+		Name:        tournament.Name,
+		Season:      tournament.Season,
+		Description: tournament.Description,
+		Location:    tournament.Location,
+		LogoURL:     tournament.LogoURL,
+
+		StartDate: tournament.StartDate,
+		EndDate:   tournament.EndDate,
+		Status:    tournament.Status,
+		Type:      tournament.Type,
+
+		DoubleRound:     tournament.DoubleRound,
+		AdvancingCount:  tournament.AdvancingCount,
+		KnockoutLegs:    tournament.KnockoutLegs,
+		ThirdPlaceMatch: tournament.ThirdPlaceMatch,
+
+		PointsWin:   tournament.PointsWin,
+		PointsDraw:  tournament.PointsDraw,
+		PointsLoss:  tournament.PointsLoss,
+		Tiebreakers: tournament.Tiebreakers,
+
+		FairPlayEnabled:       tournament.FairPlayEnabled,
+		FairPlayYellowPenalty: tournament.FairPlayYellowPenalty,
+		FairPlayRedPenalty:    tournament.FairPlayRedPenalty,
+		YellowCardThreshold:   tournament.YellowCardThreshold,
+		YellowSuspensionGames: tournament.YellowSuspensionGames,
+		RedSuspensionGames:    tournament.RedSuspensionGames,
+
+		MinPlayersPerTeam: tournament.MinPlayersPerTeam,
+		MaxPlayersPerTeam: tournament.MaxPlayersPerTeam,
+
+		SchedulingDay:        tournament.SchedulingDay,
+		SchedulingStartHour:  tournament.SchedulingStartHour,
+		MatchDurationMinutes: tournament.MatchDurationMinutes,
+		SlotIntervalMinutes:  tournament.SlotIntervalMinutes,
+		DaysBetweenRounds:    tournament.DaysBetweenRounds,
+
+		RegistrationOpen: tournament.RegistrationOpen,
+		EnrollmentPrice:  tournament.EnrollmentPrice,
+		MaxTeams:         tournament.MaxTeams,
+		AllowLatePayment: tournament.AllowLatePayment,
+		PaymentDeadline:  tournament.PaymentDeadline,
+		ExtraPrices:      extraPrices,
+
+		TeamCount: len(tournament.Teams),
+		CreatedAt: tournament.CreatedAt,
 	}
 }
 
@@ -303,6 +379,10 @@ func ToMatchResponse(match models.Match) dtos.MatchResponse {
 	if match.Field != nil {
 		fieldName = match.Field.Name
 	}
+	groupName := ""
+	if match.Group != nil {
+		groupName = match.Group.Name
+	}
 
 	return dtos.MatchResponse{
 		ID:                 match.ID,
@@ -314,7 +394,9 @@ func ToMatchResponse(match models.Match) dtos.MatchResponse {
 		FieldID:            match.FieldID,
 		FieldName:          fieldName,
 		GroupID:            match.GroupID,
+		GroupName:          groupName,
 		Stage:              string(match.Stage),
+		Round:              match.Round,
 		EstimatedStartTime: match.EstimatedStartTime,
 		ActualStartTime:    match.ActualStartTime,
 		ExtraMinutes:       match.ExtraMinutes,
@@ -344,31 +426,84 @@ func ToMatchEventModel(req dtos.MatchEventRequest) models.MatchEvent {
 	}
 }
 
+// ToMatchEventResponse maps the row itself. TeamName and PlayerName are filled in
+// by the handler, which batches the lookups instead of querying per event.
 func ToMatchEventResponse(event models.MatchEvent) dtos.MatchEventResponse {
-	teamName := ""
-	if event.TeamID != 0 {
-		// This requires preloading
-	}
-	playerName := ""
 	return dtos.MatchEventResponse{
 		ID:          event.ID,
+		MatchID:     event.MatchID,
 		TeamID:      event.TeamID,
-		TeamName:    teamName,
 		PlayerID:    event.PlayerID,
-		PlayerName:  playerName,
 		Type:        event.Type,
 		Minute:      event.Minute,
 		Description: event.Description,
 		FineAmount:  event.FineAmount,
+		IsPaid:      event.IsPaid,
+		CreatedAt:   event.CreatedAt,
 	}
 }
 
-func ToLineupResponse(lineup models.MatchLineup) dtos.LineupResponse {
-	return dtos.LineupResponse{
-		PlayerID: lineup.PlayerID,
-		TeamID:   lineup.TeamID,
-		Position: lineup.Position,
+// Suspension Mappers
+func ToSuspensionResponse(s models.Suspension) dtos.SuspensionResponse {
+	return dtos.SuspensionResponse{
+		ID:            s.ID,
+		PlayerID:      s.PlayerID,
+		PlayerName:    s.Player.Name,
+		TournamentID:  s.TournamentID,
+		MatchEventID:  s.MatchEventID,
+		Reason:        s.Reason,
+		MatchesCount:  s.MatchesCount,
+		MatchesServed: s.MatchesServed,
+		IsActive:      s.IsActive,
+		EndDate:       s.EndDate,
+		CreatedAt:     s.CreatedAt,
 	}
+}
+
+// Group Mappers
+func ToGroupResponse(group models.TournamentGroup) dtos.TournamentGroupResponse {
+	return dtos.TournamentGroupResponse{
+		ID:           group.ID,
+		TournamentID: group.TournamentID,
+		Name:         group.Name,
+		Teams:        ToTeamResponseList(group.Teams),
+		TeamCount:    len(group.Teams),
+	}
+}
+
+func ToGroupResponseList(groups []models.TournamentGroup) []dtos.TournamentGroupResponse {
+	res := make([]dtos.TournamentGroupResponse, len(groups))
+	for i, g := range groups {
+		res[i] = ToGroupResponse(g)
+	}
+	return res
+}
+
+// Field Mappers
+func ToFieldModel(req dtos.FieldRequest) models.Field {
+	return models.Field{
+		Name:     req.Name,
+		Location: req.Location,
+		Capacity: req.Capacity,
+	}
+}
+
+func ToFieldResponse(field models.Field) dtos.FieldResponse {
+	return dtos.FieldResponse{
+		ID:        field.ID,
+		Name:      field.Name,
+		Location:  field.Location,
+		Capacity:  field.Capacity,
+		CreatedAt: field.CreatedAt,
+	}
+}
+
+func ToFieldResponseList(fields []models.Field) []dtos.FieldResponse {
+	res := make([]dtos.FieldResponse, len(fields))
+	for i, f := range fields {
+		res[i] = ToFieldResponse(f)
+	}
+	return res
 }
 
 func ToSettingModel(req dtos.SettingRequest) models.Setting {

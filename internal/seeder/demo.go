@@ -1,0 +1,486 @@
+// Package seeder fills a development database with a complete, coherent example
+// championship so every screen has something real to render. It is skipped unless
+// SEED_DEMO is set, and it refuses to run when a tournament already exists.
+package seeder
+
+import (
+	"fmt"
+	"log"
+	"math/rand"
+	"strings"
+	"time"
+
+	"github.com/baldomerocho/copafutbol/internal/config"
+	"github.com/baldomerocho/copafutbol/internal/db"
+	"github.com/baldomerocho/copafutbol/internal/models"
+	tsvc "github.com/baldomerocho/copafutbol/internal/services/tournament"
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
+)
+
+const demoPassword = "demo1234"
+
+// teamRoster pairs a club with the squad it starts with.
+type teamRoster struct {
+	name    string
+	manager string
+	players []string
+}
+
+var demoRosters = []teamRoster{
+	{"Deportivo Central", "Carlos Méndez", []string{"Luis Ortega", "Andrés Rivas", "Marco Peña", "Diego Salas", "Iván Cortez", "Pablo Quiroga", "Hugo Barrios", "Nico Ferrer", "Tomás Aguirre", "Bruno Vega", "Emilio Sandoval"}},
+	{"Atlético Norte", "Rosa Villalobos", []string{"Sergio Lima", "Adrián Cano", "Óscar Prieto", "Rubén Nieto", "Fabio Duarte", "Julián Mora", "Gonzalo Reyes", "Kevin Alfaro", "Mateo Ibarra", "Simón Escobar", "Lucas Pinto"}},
+	{"Unión Portuaria", "Miguel Arana", []string{"Damián Rojas", "Ariel Bustos", "Felipe Navas", "Cristian Soto", "Ramiro Paz", "Leandro Gil", "Joaquín Cabrera", "Álvaro Mena", "Renato Silva", "Ismael Fuentes", "Teo Miranda"}},
+	{"Real Cordillera", "Patricia Solís", []string{"Enzo Palacios", "Facundo León", "Gael Herrera", "Santiago Ruiz", "Benjamín Toro", "Matías Campos", "Rodrigo Vera", "Elías Cordero", "Ignacio Bravo", "Vicente Alarcón", "Dante Ojeda"}},
+	{"Club Recoleta", "Jorge Fuentes", []string{"Axel Domínguez", "Cristóbal Reyes", "Emiliano Guzmán", "Franco Lagos", "Gabriel Muñoz", "Hernán Cáceres", "Iker Valdés", "Jonás Pérez", "Karim Andrade", "Luciano Cruz", "Manuel Tapia"}},
+	{"Sporting Del Valle", "Lucía Ramírez", []string{"Nahuel Ponce", "Omar Riquelme", "Pedro Zamora", "Quique Farías", "Raúl Espinoza", "Sebastián Ríos", "Tadeo Molina", "Ulises Carrasco", "Víctor Aros", "Walter Godoy", "Ximeno Luna"}},
+	{"Estudiantes FC", "Andrés Cabrera", []string{"Yago Serrano", "Zacarías Mora", "Alan Beltrán", "Borja Castillo", "César Maldonado", "Darío Fuenzalida", "Efraín Salgado", "Fermín Otero", "Gustavo Rueda", "Héctor Palma", "Isaac Bermúdez"}},
+	{"Lanceros Unidos", "Silvia Contreras", []string{"Jairo Céspedes", "Kaleb Montes", "Lautaro Vidal", "Milton Aravena", "Néstor Cifuentes", "Otoniel Vargas", "Pascual Ledesma", "Quintín Ávila", "Rolando Meza", "Saúl Trujillo", "Tobías Navarro"}},
+}
+
+var demoFields = []models.Field{
+	{Name: "Estadio Municipal", Location: "Centro", Capacity: 1200},
+	{Name: "Cancha Norte", Location: "Sector Norte", Capacity: 400},
+	{Name: "Complejo Sur", Location: "Sector Sur", Capacity: 600},
+}
+
+// RunDemo seeds the example championship when SEED_DEMO is enabled.
+func RunDemo() {
+	if !config.AppConfig.SeedDemo {
+		return
+	}
+
+	var existing int64
+	db.DB.Model(&models.Tournament{}).Count(&existing)
+	if existing > 0 {
+		log.Println("Demo seed skipped: the database already has tournaments.")
+		return
+	}
+
+	log.Println("Seeding demo championship...")
+	// A fixed source keeps reruns reproducible.
+	rng := rand.New(rand.NewSource(20260814))
+
+	staff := ensureUser("Operador de Torneo", "staff@copafutbol.local", models.RoleStaff)
+	fields := ensureFields()
+	tournament := createTournament()
+	teams := createTeams(tournament, rng)
+	groups := createGroups(tournament, teams)
+
+	tournament.Groups = groups
+	tournament.Teams = teams
+
+	matches := tsvc.BuildFixtures(tournament, fields)
+	if len(matches) == 0 {
+		log.Println("Demo seed: no fixtures could be generated.")
+		return
+	}
+	if err := db.DB.Create(&matches).Error; err != nil {
+		log.Printf("Demo seed: could not save fixtures: %v", err)
+		return
+	}
+
+	playEarlyRounds(tournament, matches, rng)
+	createPayments(tournament, teams, rng)
+
+	log.Printf("Demo championship ready: %q, %d teams, %d matches.", tournament.Name, len(teams), len(matches))
+	log.Printf("Sign in as staff: %s / %s", staff.Email, demoPassword)
+	log.Printf("Sign in as a manager: %s / %s", managerEmail(demoRosters[0].manager), demoPassword)
+}
+
+func ensureUser(name, email string, role models.UserRole) models.User {
+	var user models.User
+	if err := db.DB.Where("email = ?", email).First(&user).Error; err == nil {
+		return user
+	}
+
+	hashed, _ := bcrypt.GenerateFromPassword([]byte(demoPassword), bcrypt.DefaultCost)
+	user = models.User{Name: name, Email: email, Password: string(hashed), Role: role}
+	db.DB.Create(&user)
+	return user
+}
+
+// accentFolding maps the accented letters used in the demo names to plain ASCII,
+// so generated addresses stay typeable.
+var accentFolding = map[rune]rune{
+	'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n',
+	'Á': 'a', 'É': 'e', 'Í': 'i', 'Ó': 'o', 'Ú': 'u', 'Ü': 'u', 'Ñ': 'n',
+}
+
+func managerEmail(name string) string {
+	var slug strings.Builder
+	for _, r := range name {
+		if folded, ok := accentFolding[r]; ok {
+			r = folded
+		}
+		switch {
+		case r >= 'A' && r <= 'Z':
+			slug.WriteRune(r + 32)
+		case r >= 'a' && r <= 'z':
+			slug.WriteRune(r)
+		case r == ' ':
+			slug.WriteRune('.')
+		}
+	}
+	return slug.String() + "@copafutbol.local"
+}
+
+func ensureFields() []models.Field {
+	var fields []models.Field
+	db.DB.Find(&fields)
+	if len(fields) > 0 {
+		return fields
+	}
+
+	fields = make([]models.Field, len(demoFields))
+	copy(fields, demoFields)
+	db.DB.Create(&fields)
+	return fields
+}
+
+func createTournament() models.Tournament {
+	// Start recently enough that the first matchdays are already played while the
+	// last one is still ahead, so every screen has both results and fixtures.
+	start := time.Now().AddDate(0, 0, -10)
+	for start.Weekday() != time.Saturday {
+		start = start.AddDate(0, 0, -1)
+	}
+	deadline := start.AddDate(0, 0, -7)
+
+	tournament := models.Tournament{
+		Name:        "Copa Apertura",
+		Season:      fmt.Sprintf("%d", time.Now().Year()),
+		Description: "Torneo de fútbol amateur con fase de grupos y eliminación directa.",
+		Location:    "Complejo Deportivo Municipal",
+		StartDate:   start,
+		EndDate:     start.AddDate(0, 3, 0),
+		Status:      models.TournamentOngoing,
+		Type:        models.TypeHybrid,
+
+		DoubleRound:     false,
+		AdvancingCount:  2,
+		KnockoutLegs:    1,
+		ThirdPlaceMatch: true,
+
+		PointsWin:   3,
+		PointsDraw:  1,
+		PointsLoss:  0,
+		Tiebreakers: "goal_difference,goals_for,head_to_head,fair_play",
+
+		FairPlayEnabled:       true,
+		FairPlayYellowPenalty: 1,
+		FairPlayRedPenalty:    3,
+		YellowCardThreshold:   3,
+		YellowSuspensionGames: 1,
+		RedSuspensionGames:    1,
+
+		MinPlayersPerTeam: 7,
+		MaxPlayersPerTeam: 20,
+
+		SchedulingDay:        int(time.Saturday),
+		SchedulingStartHour:  9,
+		MatchDurationMinutes: 90,
+		SlotIntervalMinutes:  120,
+		DaysBetweenRounds:    7,
+
+		RegistrationOpen: false,
+		EnrollmentPrice:  150,
+		MaxTeams:         16,
+		AllowLatePayment: false,
+		PaymentDeadline:  &deadline,
+		ExtraPrices: []models.TournamentExtraPrice{
+			{Name: "Juego de uniformes", Amount: 45},
+			{Name: "Arbitraje", Amount: 30},
+		},
+	}
+
+	db.DB.Create(&tournament)
+	return tournament
+}
+
+func createTeams(tournament models.Tournament, rng *rand.Rand) []models.Team {
+	teams := make([]models.Team, 0, len(demoRosters))
+
+	for _, roster := range demoRosters {
+		manager := ensureUser(roster.manager, managerEmail(roster.manager), models.RoleManager)
+
+		team := models.Team{
+			Name:         roster.name,
+			ManagerID:    manager.ID,
+			TournamentID: &tournament.ID,
+		}
+		db.DB.Create(&team)
+
+		numbers := rng.Perm(30)
+		players := make([]models.Player, len(roster.players))
+		for i, name := range roster.players {
+			players[i] = models.Player{
+				Name:   name,
+				TeamID: team.ID,
+				Number: numbers[i] + 1,
+			}
+		}
+		db.DB.Create(&players)
+
+		team.Players = players
+		teams = append(teams, team)
+	}
+
+	return teams
+}
+
+func createGroups(tournament models.Tournament, teams []models.Team) []models.TournamentGroup {
+	const groupCount = 2
+	groups := make([]models.TournamentGroup, groupCount)
+
+	for i := range groups {
+		groups[i] = models.TournamentGroup{
+			TournamentID: tournament.ID,
+			Name:         fmt.Sprintf("Grupo %c", 'A'+i),
+		}
+		db.DB.Create(&groups[i])
+	}
+
+	// Snake distribution, the same rule the auto-assign endpoint uses.
+	buckets := make([][]models.Team, groupCount)
+	for i, team := range teams {
+		round, slot := i/groupCount, i%groupCount
+		if round%2 == 1 {
+			slot = groupCount - 1 - slot
+		}
+		buckets[slot] = append(buckets[slot], team)
+	}
+
+	for i := range groups {
+		db.DB.Model(&groups[i]).Association("Teams").Replace(buckets[i])
+		groups[i].Teams = buckets[i]
+	}
+
+	return groups
+}
+
+// playEarlyRounds finishes every match whose kickoff is already in the past,
+// inventing plausible scores and the cards that go with them.
+func playEarlyRounds(tournament models.Tournament, matches []models.Match, rng *rand.Rand) {
+	now := time.Now()
+
+	for i := range matches {
+		match := &matches[i]
+		if match.EstimatedStartTime.After(now) {
+			continue
+		}
+
+		homeGoals := weightedGoals(rng)
+		awayGoals := weightedGoals(rng)
+
+		err := db.DB.Transaction(func(tx *gorm.DB) error {
+			events := buildMatchEvents(tx, match, homeGoals, awayGoals, rng)
+			if len(events) > 0 {
+				if err := tx.Create(&events).Error; err != nil {
+					return err
+				}
+			}
+
+			match.HomeScore = homeGoals
+			match.AwayScore = awayGoals
+			match.Status = models.MatchFinished
+			kickoff := match.EstimatedStartTime
+			match.ActualStartTime = &kickoff
+			return tx.Save(match).Error
+		})
+		if err != nil {
+			log.Printf("Demo seed: could not play match %d: %v", match.ID, err)
+			continue
+		}
+
+		applyDemoSuspensions(tournament, *match)
+	}
+}
+
+// weightedGoals produces a realistic scoreline rather than a uniform one.
+func weightedGoals(rng *rand.Rand) int {
+	switch n := rng.Intn(100); {
+	case n < 22:
+		return 0
+	case n < 52:
+		return 1
+	case n < 76:
+		return 2
+	case n < 90:
+		return 3
+	case n < 97:
+		return 4
+	default:
+		return 5
+	}
+}
+
+func buildMatchEvents(tx *gorm.DB, match *models.Match, homeGoals, awayGoals int, rng *rand.Rand) []models.MatchEvent {
+	var events []models.MatchEvent
+
+	for _, side := range []struct {
+		teamID uint
+		goals  int
+	}{{match.HomeTeamID, homeGoals}, {match.AwayTeamID, awayGoals}} {
+		var players []models.Player
+		tx.Where("team_id = ?", side.teamID).Find(&players)
+		if len(players) == 0 {
+			continue
+		}
+
+		for range side.goals {
+			scorer := players[rng.Intn(len(players))]
+			events = append(events, models.MatchEvent{
+				MatchID:     match.ID,
+				TeamID:      side.teamID,
+				PlayerID:    &scorer.ID,
+				Type:        models.EventGoal,
+				Minute:      rng.Intn(90) + 1,
+				Description: "Gol de " + scorer.Name,
+			})
+		}
+
+		// Roughly two yellows and an occasional red per match.
+		for range rng.Intn(3) {
+			booked := players[rng.Intn(len(players))]
+			events = append(events, models.MatchEvent{
+				MatchID:     match.ID,
+				TeamID:      side.teamID,
+				PlayerID:    &booked.ID,
+				Type:        models.EventYellowCard,
+				Minute:      rng.Intn(90) + 1,
+				Description: "Juego brusco",
+			})
+		}
+		if rng.Intn(10) == 0 {
+			sent := players[rng.Intn(len(players))]
+			events = append(events, models.MatchEvent{
+				MatchID:     match.ID,
+				TeamID:      side.teamID,
+				PlayerID:    &sent.ID,
+				Type:        models.EventRedCard,
+				Minute:      rng.Intn(90) + 1,
+				Description: "Doble amonestación",
+				FineAmount:  25,
+			})
+		}
+	}
+
+	return events
+}
+
+// applyDemoSuspensions mirrors the discipline rules the API applies live, so the
+// seeded data is consistent with what the running app would have produced.
+func applyDemoSuspensions(tournament models.Tournament, match models.Match) {
+	var reds []models.MatchEvent
+	db.DB.Where("match_id = ? AND type = ?", match.ID, models.EventRedCard).Find(&reds)
+
+	for _, event := range reds {
+		if event.PlayerID == nil {
+			continue
+		}
+		db.DB.Create(&models.Suspension{
+			PlayerID:     *event.PlayerID,
+			MatchEventID: event.ID,
+			TournamentID: tournament.ID,
+			Reason:       "Tarjeta roja",
+			MatchesCount: tournament.RedSuspensionGames,
+			IsActive:     true,
+		})
+	}
+
+	var yellows []models.MatchEvent
+	db.DB.Where("match_id = ? AND type = ?", match.ID, models.EventYellowCard).Find(&yellows)
+
+	for _, event := range yellows {
+		if event.PlayerID == nil {
+			continue
+		}
+		var total int64
+		db.DB.Model(&models.MatchEvent{}).
+			Joins("join matches on matches.id = match_events.match_id").
+			Where("matches.tournament_id = ? AND match_events.player_id = ? AND match_events.type = ?",
+				tournament.ID, *event.PlayerID, models.EventYellowCard).
+			Count(&total)
+
+		if tournament.YellowCardThreshold > 0 && int(total)%tournament.YellowCardThreshold == 0 {
+			db.DB.Create(&models.Suspension{
+				PlayerID:     *event.PlayerID,
+				MatchEventID: event.ID,
+				TournamentID: tournament.ID,
+				Reason:       fmt.Sprintf("Acumulación de %d tarjetas amarillas", total),
+				MatchesCount: tournament.YellowSuspensionGames,
+				IsActive:     true,
+			})
+		}
+	}
+}
+
+// createPayments gives the finance screens a realistic mix: most teams paid up,
+// a couple still pending, one rejected.
+func createPayments(tournament models.Tournament, teams []models.Team, rng *rand.Rand) {
+	var payments []models.Payment
+
+	for i, team := range teams {
+		status := models.PaymentApproved
+		switch {
+		case i == len(teams)-1:
+			status = models.PaymentRejected
+		case i >= len(teams)-3:
+			status = models.PaymentPending
+		}
+
+		payments = append(payments, models.Payment{
+			ManagerID:    team.ManagerID,
+			TeamID:       team.ID,
+			TournamentID: tournament.ID,
+			Amount:       tournament.EnrollmentPrice,
+			ExternalID:   fmt.Sprintf("INS-%04d", rng.Intn(9000)+1000),
+			Status:       status,
+			Type:         models.PaymentTypeEnrollment,
+		})
+
+		if status != models.PaymentApproved {
+			continue
+		}
+		for _, extra := range tournament.ExtraPrices {
+			payments = append(payments, models.Payment{
+				ManagerID:    team.ManagerID,
+				TeamID:       team.ID,
+				TournamentID: tournament.ID,
+				Amount:       extra.Amount,
+				ExternalID:   fmt.Sprintf("EXT-%04d", rng.Intn(9000)+1000),
+				Status:       models.PaymentApproved,
+				Type:         models.PaymentTypeExtra,
+			})
+		}
+	}
+
+	// Unpaid fines from the red cards already shown.
+	var fines []models.MatchEvent
+	db.DB.Joins("join matches on matches.id = match_events.match_id").
+		Where("matches.tournament_id = ? AND match_events.fine_amount > 0", tournament.ID).
+		Find(&fines)
+
+	for _, fine := range fines {
+		var team models.Team
+		if db.DB.First(&team, fine.TeamID).Error != nil {
+			continue
+		}
+		eventID := fine.ID
+		payments = append(payments, models.Payment{
+			ManagerID:    team.ManagerID,
+			TeamID:       team.ID,
+			TournamentID: tournament.ID,
+			MatchEventID: &eventID,
+			Amount:       fine.FineAmount,
+			ExternalID:   fmt.Sprintf("MUL-%04d", rng.Intn(9000)+1000),
+			Status:       models.PaymentPending,
+			Type:         models.PaymentTypeFine,
+		})
+	}
+
+	if len(payments) > 0 {
+		db.DB.Create(&payments)
+	}
+}

@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags are needed to work out the next version
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./... -race
+
+      - name: Verify the swagger docs are current
+        run: |
+          go install github.com/swaggo/swag/cmd/swag@latest
+          swag init -g cmd/api/main.go --parseDependency --quiet
+          if ! git diff --quiet -- docs/; then
+            echo "docs/ is out of date. Run: swag init -g cmd/api/main.go --parseDependency"
+            git diff --stat -- docs/
+            exit 1
+          fi
+
+      - name: Determine version
+        id: version
+        if: github.event_name == 'push'
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          current=$(git tag --list 'v*' \
+            | sed 's/^v*//' \
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort -t. -k1,1n -k2,2n -k3,3n \
+            | tail -n1)
+          if [ -z "$current" ]; then
+            current="0.1.0"
+          fi
+
+          msg=$(printf '%s' "$COMMIT_MSG" | tr '[:upper:]' '[:lower:]')
+          if printf '%s' "$msg" | grep -qE '\[(skip|no) ?version\]'; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          if   printf '%s' "$msg" | grep -qE '\[change major\]'; then bump=major
+          elif printf '%s' "$msg" | grep -qE '\[change minor\]'; then bump=minor
+          elif printf '%s' "$msg" | grep -qE '\[change patch\]'; then bump=patch
+          else bump=patch; fi
+
+          IFS=. read -r MA MI PA <<< "$current"
+          case "$bump" in
+            major) MA=$((MA+1)); MI=0; PA=0 ;;
+            minor) MI=$((MI+1)); PA=0 ;;
+            patch) PA=$((PA+1)) ;;
+          esac
+
+          new="$MA.$MI.$PA"
+          echo "new_version=$new" >> "$GITHUB_OUTPUT"
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          echo "Next version: v$new (from v$current, bump=$bump)"
+
+      - name: Build release binaries
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in "linux/amd64" "linux/arm64" "darwin/arm64"; do
+            os=${target%/*}; arch=${target#*/}
+            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build \
+              -ldflags "-s -w -X main.appVersion=${NEW_VERSION}" \
+              -o "dist/copafutbol-api-${os}-${arch}" ./cmd/api
+          done
+          ls -lh dist
+
+      - name: Upload binaries
+        if: steps.version.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: copafutbol-api-${{ steps.version.outputs.new_version }}
+          path: dist/
+          retention-days: 30
+
+      - name: Publish version tag
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "v${NEW_VERSION}"
+          git push origin "v${NEW_VERSION}"
+
+      - name: Create the release
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        run: |
+          gh release create "v${NEW_VERSION}" dist/* \
+            --title "v${NEW_VERSION}" \
+            --generate-notes

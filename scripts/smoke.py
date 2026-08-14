@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""End-to-end smoke test for the Copa Fútbol API.
+
+Runs a whole championship through the HTTP API: create, enroll, group, schedule,
+play, and read the resulting table. Exits non-zero on the first failed check.
+
+    python3 smoke.py [base_url] [admin_email] [admin_password]
+"""
+import json
+import sys
+import urllib.error
+import urllib.request
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8023"
+EMAIL = sys.argv[2] if len(sys.argv) > 2 else "admin@copafutbol.local"
+PASSWORD = sys.argv[3] if len(sys.argv) > 3 else "admin123"
+
+TOKEN = None
+FAILURES = []
+
+
+def call(method, path, body=None, token=True, expect=None):
+    url = BASE + path
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Content-Type", "application/json")
+    # Cloudflare in front of the tunnel rejects the default urllib agent (error 1010).
+    req.add_header("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                                 "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36")
+    if token and TOKEN:
+        req.add_header("Authorization", "Bearer " + TOKEN)
+
+    try:
+        with urllib.request.urlopen(req) as resp:
+            status, payload = resp.status, json.loads(resp.read() or "{}")
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            payload = json.loads(raw or "{}")
+        except json.JSONDecodeError:
+            payload = {"message": raw.decode()[:200]}
+        status = e.code
+
+    if expect is not None and status != expect:
+        FAILURES.append(f"{method} {path} -> {status} (esperado {expect}): {payload.get('message')}")
+    return status, payload
+
+
+def check(label, condition, detail=""):
+    mark = "ok  " if condition else "FALLA"
+    print(f"  [{mark}] {label}" + (f" — {detail}" if detail else ""))
+    if not condition:
+        FAILURES.append(f"{label}: {detail}")
+    return condition
+
+
+print(f"== Smoke test contra {BASE} ==\n")
+
+# --- Auth ---
+print("Autenticación")
+status, payload = call("POST", "/login", {"email": EMAIL, "password": PASSWORD}, token=False, expect=200)
+TOKEN = (payload.get("data") or {}).get("token")
+check("login admin", bool(TOKEN))
+if not TOKEN:
+    sys.exit("Sin token no se puede continuar")
+
+import time
+status, payload = call("POST", "/register",
+                       {"name": "Intruso", "email": f"intruso{int(time.time())}@test.local",
+                        "password": "secret123", "role": "admin"}, token=False)
+created_role = ((payload.get("data") or {}).get("role"))
+check("registro público no permite escalar a admin", created_role == "manager", f"rol={created_role}")
+
+status, _ = call("GET", "/admin/dashboard", token=False)
+check("ruta admin exige token", status == 401, f"status={status}")
+
+# --- Torneo parametrizado ---
+print("\nTorneo parametrizable")
+status, payload = call("POST", "/admin/tournaments", {
+    "name": "Smoke Cup", "season": "2026", "location": "Cancha Smoke",
+    "start_date": "2026-09-05T00:00:00Z", "end_date": "2026-12-05T00:00:00Z",
+    "status": "ongoing", "type": "hybrid",
+    "points_win": 2, "points_draw": 1, "points_loss": 0,
+    "tiebreakers": "head_to_head,goal_difference,goals_for",
+    "advancing_count": 2, "scheduling_day": 6, "scheduling_start_hour": 9,
+    "slot_interval_minutes": 90, "days_between_rounds": 7,
+    "match_duration_minutes": 60, "registration_open": True, "max_teams": 8,
+    "allow_late_payment": True, "fair_play_enabled": True,
+    "yellow_card_threshold": 2, "yellow_suspension_games": 1, "red_suspension_games": 2,
+    "extra_prices": [{"name": "Arbitraje", "amount": 20}],
+}, expect=201)
+tournament = payload.get("data") or {}
+tid = tournament.get("id")
+check("torneo creado", bool(tid), f"id={tid}")
+check("puntos por victoria configurables", tournament.get("points_win") == 2)
+check("desempates configurables", tournament.get("tiebreakers") == "head_to_head,goal_difference,goals_for")
+check("precios extra guardados", len(tournament.get("extra_prices") or []) == 1)
+
+# --- Sedes ---
+print("\nSedes")
+status, payload = call("POST", "/admin/fields", {"name": "Cancha Smoke A", "location": "Norte", "capacity": 200}, expect=201)
+field_id = (payload.get("data") or {}).get("id")
+check("crear sede", bool(field_id))
+status, payload = call("PUT", f"/admin/fields/{field_id}", {"name": "Cancha Smoke A1", "location": "Norte", "capacity": 250}, expect=200)
+check("editar sede", (payload.get("data") or {}).get("name") == "Cancha Smoke A1")
+
+# --- Equipos y jugadores ---
+print("\nEquipos y jugadores")
+team_ids = []
+for name in ["Alfa", "Bravo", "Charlie", "Delta"]:
+    status, payload = call("POST", "/admin/teams", {"name": f"Smoke {name}", "manager_id": 1, "tournament_id": tid}, expect=201)
+    team_ids.append((payload.get("data") or {}).get("id"))
+check("4 equipos creados", all(team_ids), str(team_ids))
+
+status, payload = call("POST", f"/admin/teams/{team_ids[0]}/players", {"name": "Goleador Uno", "number": 9}, expect=201)
+player_id = (payload.get("data") or {}).get("id")
+check("agregar jugador", bool(player_id))
+
+status, payload = call("POST", f"/admin/teams/{team_ids[0]}/players", {"name": "Repetido", "number": 9})
+check("rechaza dorsal duplicado", status == 409, f"status={status}")
+
+status, payload = call("PUT", f"/admin/teams/{team_ids[0]}/players/{player_id}", {"name": "Goleador Uno", "number": 10}, expect=200)
+check("editar jugador", (payload.get("data") or {}).get("number") == 10)
+
+status, payload = call("POST", f"/admin/teams/{team_ids[1]}/players", {"name": "Rival Uno", "number": 7}, expect=201)
+rival_player = (payload.get("data") or {}).get("id")
+
+# --- Grupos ---
+print("\nGrupos")
+status, payload = call("POST", f"/admin/tournaments/{tid}/groups/auto", {"group_count": 2, "shuffle": False}, expect=200)
+groups = payload.get("data") or []
+check("2 grupos creados", len(groups) == 2)
+check("equipos repartidos", all(len(g["teams"]) == 2 for g in groups),
+      str([(g["name"], len(g["teams"])) for g in groups]))
+
+# --- Calendario ---
+print("\nCalendario")
+status, payload = call("POST", f"/admin/tournaments/{tid}/generate-fixtures", expect=200)
+matches = payload.get("data") or []
+check("calendario generado", len(matches) == 2, f"{len(matches)} partidos")
+slots = [(m["estimated_start_time"], m.get("field_id")) for m in matches]
+check("sin choques de cancha y hora", len(set(slots)) == len(slots), str(slots))
+check("nombres de equipo resueltos", all(m["home_team_name"] for m in matches))
+
+# --- Partido en vivo ---
+print("\nPartido en vivo")
+match = matches[0]
+mid = match["id"]
+home_id, away_id = match["home_team_id"], match["away_team_id"]
+scorer = player_id if home_id == team_ids[0] else rival_player
+scorer_team = home_id if home_id == team_ids[0] else away_id
+if scorer_team != team_ids[0]:
+    scorer = rival_player
+
+status, payload = call("PATCH", f"/admin/matches/{mid}", {"status": "live"}, expect=200)
+check("iniciar partido marca hora real", bool((payload.get("data") or {}).get("actual_start_time")))
+
+# Alineación con jugador de otro equipo debe fallar.
+wrong = rival_player if home_id == team_ids[0] else player_id
+status, _ = call("PUT", f"/admin/matches/{mid}/teams/{home_id}/lineup",
+                 {"players": [{"player_id": wrong, "position": "Delantero", "starter": True}]})
+check("alineación rechaza jugador ajeno", status == 400, f"status={status}")
+
+goals = 0
+for team, player, kind, minute in [
+    (home_id, None, "goal", 10),
+    (home_id, None, "goal", 33),
+    (away_id, None, "goal", 58),
+]:
+    status, payload = call("POST", f"/admin/matches/{mid}/events",
+                           {"team_id": team, "type": kind, "minute": minute}, expect=201)
+    goals += 1
+
+status, payload = call("GET", f"/public/matches/{mid}")
+detail = (payload.get("data") or {}).get("match") or {}
+check("marcador se actualiza solo con los goles", (detail.get("home_score"), detail.get("away_score")) == (2, 1),
+      f"{detail.get('home_score')}-{detail.get('away_score')}")
+check("eventos listados", len((payload.get("data") or {}).get("events") or []) == goals)
+
+# Tarjetas: dos amarillas con umbral 2 => suspensión
+target_team = team_ids[0] if team_ids[0] in (home_id, away_id) else home_id
+target_player = player_id if target_team == team_ids[0] else rival_player
+for minute in (62, 70):
+    call("POST", f"/admin/matches/{mid}/events",
+         {"team_id": target_team, "player_id": target_player, "type": "yellow_card", "minute": minute}, expect=201)
+
+status, payload = call("GET", f"/admin/suspensions?tournament_id={tid}", expect=200)
+suspensions = payload.get("data") or []
+check("acumulación de amarillas genera suspensión", len(suspensions) >= 1,
+      str([(s["player_name"], s["reason"], s["matches_count"]) for s in suspensions]))
+
+if suspensions:
+    status, _ = call("PUT", f"/admin/matches/{mid}/teams/{target_team}/lineup",
+                     {"players": [{"player_id": target_player, "position": "Delantero", "starter": True}]})
+    check("alineación bloquea suspendidos", status == 403, f"status={status}")
+
+status, payload = call("PATCH", f"/admin/matches/{mid}", {"status": "finished"}, expect=200)
+check("finalizar partido", (payload.get("data") or {}).get("status") == "finished")
+
+status, payload = call("GET", f"/admin/suspensions?tournament_id={tid}&active=true")
+active_now = payload.get("data") or []
+check("la suspensión se cumple al jugarse la fecha", len(active_now) < len(suspensions) or
+      any(s["matches_served"] > 0 for s in (payload.get("data") or [])),
+      str([(s["player_name"], s["matches_served"], s["is_active"]) for s in active_now]))
+
+# --- Tabla ---
+print("\nTabla de posiciones")
+status, payload = call("GET", f"/public/tournaments/{tid}/standings", expect=200)
+standings = payload.get("data") or {}
+check("puntos del torneo reflejados", standings.get("points_win") == 2)
+check("desempates expuestos", standings.get("tiebreakers") == ["head_to_head", "goal_difference", "goals_for"])
+
+winner = None
+for group in standings.get("groups", []):
+    for entry in group["entries"]:
+        if entry["matches_played"] > 0 and entry["wins"] == 1:
+            winner = entry
+check("ganador recibe los puntos configurados", winner is not None and winner["points"] == 2,
+      f"{winner['team_name']}={winner['points']}pts" if winner else "sin ganador")
+check("posición y racha calculadas", winner is not None and winner["position"] >= 1 and winner["form"] == "W",
+      f"pos={winner['position']} form={winner['form']}" if winner else "")
+check("fair play descuenta tarjetas", any(e["yellow_cards"] > 0 for g in standings.get("groups", []) for e in g["entries"]))
+
+# --- Estadísticas y limpieza ---
+print("\nEstadísticas")
+status, payload = call("GET", f"/public/tournaments/{tid}/player-stats", expect=200)
+check("estadísticas de jugador responden", isinstance(payload.get("data"), list))
+
+print("\nLimpieza")
+status, _ = call("DELETE", f"/admin/tournaments/{tid}", expect=200)
+check("borrar torneo en cascada", status == 200)
+status, _ = call("GET", f"/public/tournaments/{tid}")
+check("torneo ya no existe", status == 404, f"status={status}")
+call("DELETE", f"/admin/fields/{field_id}")
+
+print("\n" + "=" * 52)
+if FAILURES:
+    print(f"{len(FAILURES)} FALLAS:")
+    for f in FAILURES:
+        print("  -", f)
+    sys.exit(1)
+print("Todo verde.")

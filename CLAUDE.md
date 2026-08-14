@@ -1,0 +1,119 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+`copafutbol` is a Go REST API (Echo + GORM + PostgreSQL) for running amateur football championships: tournaments, enrollment, payments, fixtures, live match events, standings, suspensions and audit logs. Module path `github.com/baldomerocho/copafutbol`. Single binary; the Angular frontend lives in a separate repo (`~/Projects/js/angular/copafutbol`, GitHub `baldomerocho/angular_copafutbol`).
+
+The dev API is exposed to the internet through a cloudflared tunnel at **https://app-dev-clubfutbol.server.gt**, which points at whatever is serving `localhost:8022`. Keep `air` running there so the tunnel always serves current code. Cloudflare sits in front of it and rejects non-browser user agents with error 1010 — scripted clients must send a browser `User-Agent` (see `scripts/smoke.py`).
+
+## Commands
+
+```bash
+air                                              # dev loop on :8022 — regenerates swagger, rebuilds, restarts
+go run ./cmd/api                                 # run without hot reload (skips swagger regeneration)
+go build -o ./tmp/main ./cmd/api/main.go         # build
+swag init -g cmd/api/main.go --parseDependency   # regenerate docs/ after changing swagger annotations
+gofmt -l . && go vet ./... && go test ./...      # what CI runs
+go test ./internal/api/handlers -run TestFoo     # single test, once tests exist
+
+# Development data
+go run ./cmd/seed -admin                         # create/reset the administrator
+go run ./cmd/seed -demo                          # load the example championship (only if the DB has no tournaments)
+go run ./cmd/seed -reset -demo -force            # wipe competition data and reload it; users and settings survive
+
+python3 scripts/smoke.py                         # end-to-end API check against localhost:8023
+python3 scripts/smoke.py https://app-dev-clubfutbol.server.gt
+```
+
+`air`, `swag` and `golangci-lint` are installed in `~/go/bin`. Swagger UI is at `/swagger/index.html`; `/health` reports API and database status.
+
+Config comes from `.env` via viper (`internal/config`), with defaults for every key so the app boots without it: `PORT`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`, `JWT_SECRET`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_DEMO`. `.env` is gitignored. A reachable PostgreSQL is required — `db.InitDB()` calls `log.Fatalf` on connection failure.
+
+## Architecture
+
+Startup order in `cmd/api/main.go` matters: `config.LoadConfig()` → `db.InitDB()` (AutoMigrate) → `db.Seed()` → `seeder.RunDemo()` → `notifications.Init()` → routes. The notification service reads its providers from the `settings` table at boot, so it must run after seeding.
+
+```
+cmd/api ─→ internal/api/routes.go ─→ internal/api/handlers/*  ─→ internal/db (global DB)
+cmd/seed                                     ↕                 ─→ internal/models
+                                      internal/mappers          ─→ internal/services/tournament
+                                             ↕                  ─→ internal/services/notifications
+                                      internal/api/dtos         ─→ internal/utils
+
+internal/seeder ─→ db + services/tournament   (kept out of internal/db to avoid an import cycle)
+```
+
+Handlers hold the HTTP logic and query the package-level `db.DB` GORM handle directly — there is no repository layer. What *is* factored out is the competition engine: `internal/services/tournament` owns standings and fixture generation so the handlers and the demo seeder compute them the same way.
+
+### The tournament is the configuration
+
+Every rule that differs between a league, a cup and a hybrid lives on the `Tournament` row, not in code: points per result, the ordered tiebreaker chain, fair-play penalties, card thresholds and suspension lengths, squad limits, match day, kickoff hour, match duration, slot spacing and days between rounds. Adding a rule means adding a column plus a knob in the frontend's tournament form — never a branch on tournament name or type.
+
+- `Tournament.TiebreakerList()` parses the comma-separated chain, falling back to `models.DefaultTiebreakers`.
+- `Tournament.PointsFor(goalsFor, goalsAgainst)` is the single place that awards points.
+- `Tournament.MatchDuration()` backs the field-overlap check.
+
+### Response envelope
+
+Every response — success or error — goes through `dtos.NewResponse[T](data, message, meta)`, producing `{"data": ..., "message": ..., "meta": ...}`. Errors use the nil-data form and an explicit HTTP status; there is no error-handling middleware:
+
+```go
+return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Match not found", nil))
+```
+
+GORM models are never serialized directly — `internal/mappers` converts model ⇄ DTO (`ToXModel` / `ToXResponse` / `ToXResponseList`). Handlers that need names the model does not carry (event team/player names, lineup player names) batch the lookups themselves rather than doing it per row; see `buildEventResponses` and `buildLineupResponses`.
+
+### Auth and route groups
+
+JWT HS256 signed with `JWTSecret`, 72h expiry, claims `{user_id, role}`. `middleware.JWTMiddleware` stores the raw `jwt.MapClaims` under context key `"user"`. **Read claims through the helpers in `internal/api/handlers/context.go`** (`currentUserID`, `currentRole`, `isManager`, `isStaffOrAdmin`) — a bare `c.Get("user").(jwt.MapClaims)` panics on any route not behind the middleware.
+
+`routes.go` uses a `groupSet` helper so one capability can be mounted under several role prefixes at once. The frontend builds every URL as `/<role-prefix>/<resource>`, so an endpoint staff and admin may both call has to exist under both prefixes — registering it under `/admin` only is what used to produce silent 404s for staff.
+
+| Prefix | Middleware | Notes |
+|---|---|---|
+| `/register`, `/login`, `/health` | none | registration always creates a `manager`, whatever the payload says |
+| `/public/*` | none | tournaments, standings, matches, brackets, player stats, suspensions, settings |
+| `/profile*` | JWT | any authenticated user |
+| `/manager/*` | JWT + `RoleMiddleware(manager, staff, admin)` | `everyone` group set |
+| `/staff/*` | JWT + `RoleMiddleware(staff, admin)` | `organizers` group set |
+| `/admin/*` | JWT + `RoleMiddleware(admin)` | plus platform administration |
+
+**Route-level roles are only half the check.** Handlers re-inspect the role to scope rows: `TeamHandler.scopeToOwnedTeams` narrows every team query to `manager_id = user_id` for managers, and `PaymentHandler` does the same for payments. When adding an endpoint managers can reach, reuse `scopeToOwnedTeams`/`loadOwnedTeam` rather than writing the branch again.
+
+### Persistence and seeding
+
+`db.InitDB()` AutoMigrates an explicit model list — **a new model is not migrated until it is added to that slice**. There are no migration files.
+
+`db.Seed()` (in `internal/db`) is idempotent: platform settings, notification-provider placeholders, the Spanish catalogs, and a bootstrap administrator when no admin exists. `catalogs` is rewritten whenever its content differs from `catalogsJSON`, so **adding an enum constant in `models` means adding its Spanish label to `seeder.go`** — the frontend renders every enum from that payload and gets new values without a release.
+
+`internal/seeder` holds the demo championship: 8 teams with squads, two groups, a generated calendar with the earlier matchdays already played (scores, cards, the suspensions those cards imply) and payments in mixed states. It refuses to run when a tournament already exists; `cmd/seed -reset` clears competition data first while leaving users and settings alone.
+
+### Notifications
+
+`internal/services/notifications` defines a `NotificationProvider` interface (`GetName`/`Send`/`Configure`). At boot each provider is enabled only if a `settings` row with its name exists and its metadata is neither `""` nor `"{}"`; `LoggerProvider` is always enabled. Calls go through `notifications.GlobalService.Notify(userID, message)`, which fans out and writes a `NotificationLog` row per attempt. Only `LoggerProvider` actually delivers today — `WhatsAppProvider` is a stub. User-facing copy is Spanish.
+
+### Where the domain logic lives
+
+- **Standings** — `internal/services/tournament/standings.go`. One calculator for the whole app: the public table, the dashboards and knockout seeding all call `tournament.Calculate` / `tournament.Tables`, so a ranking change cannot leave a caller behind. Points come from `Tournament.PointsFor`; ties break through the configured chain, including a real head-to-head comparison over the matches between the two teams; fair play subtracts the configured penalty per card.
+- **Fixtures** — `internal/services/tournament/fixtures.go`. Circle-method round robin with a bye slot for odd counts, venues alternating per round, and the mirrored second half appended when `DoubleRound` is set. **Slots are handed out per matchday across every group at once** — scheduling each group independently puts two groups on the same field at the same hour.
+- **Knockout** — `MatchHandler.GenerateKnockout` seeds from the group tables (every group's 1st, then every 2nd…) and pairs best against worst. Once a knockout round is fully played it advances the winners into the next stage instead of re-seeding from the groups.
+- **Live match** — `MatchEventHandler.Create` moves the scoreboard when the event is a goal, and applies the tournament's discipline rules: a red card suspends for `RedSuspensionGames`; yellows suspend on every full multiple of `YellowCardThreshold`. `MatchEventHandler.Delete` reverses both. Finishing a match (`MatchHandler.Update`) serves one game of every active suspension of the two teams involved.
+- **Lineups** — `LineupHandler` refuses players who belong to another team or are serving a suspension. Managers may only set their own team's lineup.
+- **Payments** — `PaymentHandler.Create` records everything as `pending`, but auto-rejects enrollment payments once `PaymentDeadline` has passed or `MaxTeams` is reached. Approving a `fine` payment sets `is_paid` on the linked `MatchEvent`. `TeamHandler.Enroll` requires `RegistrationOpen`, plus an approved enrollment payment and one approved payment per `ExtraPrice` unless `AllowLatePayment` is set.
+
+## Conventions
+
+- Handlers are stateless empty structs (`type XHandler struct{}`) instantiated in `RegisterRoutes`.
+- Every handler method carries a swaggo doc block; `docs/` is **generated** — never hand-edit it. Run `swag init` (or just `air`) and commit the regenerated `docs/docs.go`, `swagger.json`, `swagger.yaml`. CI fails when `docs/` is stale. The frontend keeps a copy of `swagger.json` at its repo root; refresh it when the contract changes.
+- The security definition in `main.go` is named `Bearer` to match the `@Security Bearer` annotations on the handlers — keep them aligned or the Swagger Authorize button stops attaching the header.
+- Commit messages: Conventional Commits, English, sentence-case description. CI reads `[change major|minor|patch]` / `[skip version]` markers from the push commit to decide the release tag.
+- Code, identifiers and comments in English; catalog labels and user-facing notification copy in Spanish.
+
+## Still open
+
+- `MatchEvent.Minute` is not validated against the tournament's `MatchDurationMinutes`.
+- `KnockoutLegs` and `ThirdPlaceMatch` are stored and editable but the generator still produces single-leg rounds and no third-place match.
+- No pagination anywhere: `BaseResponse.meta` is typed on both sides but the API never fills it.
+- No test files yet. `scripts/smoke.py` is the end-to-end safety net; CI runs `go test ./...` against an empty set.

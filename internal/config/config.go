@@ -14,6 +14,12 @@ type Config struct {
 	DBPass    string `mapstructure:"DB_PASS"`
 	DBName    string `mapstructure:"DB_NAME"`
 	JWTSecret string `mapstructure:"JWT_SECRET"`
+
+	// SeedAdmin creates the bootstrap administrator when no admin exists yet.
+	SeedAdminEmail    string `mapstructure:"SEED_ADMIN_EMAIL"`
+	SeedAdminPassword string `mapstructure:"SEED_ADMIN_PASSWORD"`
+	// SeedDemo fills an empty database with a complete example championship.
+	SeedDemo bool `mapstructure:"SEED_DEMO"`
 }
 
 var AppConfig *Config
@@ -26,6 +32,9 @@ func LoadConfig() {
 	viper.SetDefault("DB_PASS", "postgres")
 	viper.SetDefault("DB_NAME", "copafutbol")
 	viper.SetDefault("JWT_SECRET", "supersecret")
+	viper.SetDefault("SEED_ADMIN_EMAIL", "admin@copafutbol.local")
+	viper.SetDefault("SEED_ADMIN_PASSWORD", "admin123")
+	viper.SetDefault("SEED_DEMO", false)
 
 	viper.SetConfigFile(".env")
 	viper.AutomaticEnv()
