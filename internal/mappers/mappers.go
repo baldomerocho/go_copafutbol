@@ -327,9 +327,19 @@ func ToPlayerResponseList(players []models.Player) []dtos.PlayerResponse {
 
 // Roster Mappers
 func ToRosterResponse(entry models.TeamPlayer) dtos.RosterEntryResponse {
+	// Callers that already know the squad skip the preload; the name stays empty
+	// there because it would only repeat what the caller asked for.
+	var teamName, division string
+	if entry.Team != nil {
+		teamName = entry.Team.Name
+		division = entry.Team.Division
+	}
+
 	return dtos.RosterEntryResponse{
 		ID:        entry.ID,
 		TeamID:    entry.TeamID,
+		TeamName:  teamName,
+		Division:  division,
 		PlayerID:  entry.PlayerID,
 		Player:    ToPlayerResponse(entry.Player),
 		Number:    entry.Number,

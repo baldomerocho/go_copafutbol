@@ -603,7 +603,10 @@ func (h *TeamHandler) Delete(c echo.Context) error {
 		if err := tx.Exec("DELETE FROM tournament_group_teams WHERE team_id = ?", team.ID).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("team_id = ?", team.ID).Delete(&models.Player{}).Error; err != nil {
+		// Only the squad goes: the people on it are their own rows and may be
+		// registered elsewhere. Leaving the entries behind would show the squad as a
+		// ghost on every one of those players' cards.
+		if err := tx.Where("team_id = ?", team.ID).Delete(&models.TeamPlayer{}).Error; err != nil {
 			return err
 		}
 		return tx.Delete(&team).Error

@@ -11,7 +11,7 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8023"
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8022"
 EMAIL = sys.argv[2] if len(sys.argv) > 2 else "admin@copafutbol.local"
 PASSWORD = sys.argv[3] if len(sys.argv) > 3 else "admin123"
 
@@ -31,7 +31,7 @@ def call(method, path, body=None, token=True, expect=None):
         req.add_header("Authorization", "Bearer " + TOKEN)
 
     try:
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             status, payload = resp.status, json.loads(resp.read() or "{}")
     except urllib.error.HTTPError as e:
         raw = e.read()
@@ -104,13 +104,33 @@ check("crear sede", bool(field_id))
 status, payload = call("PUT", f"/admin/fields/{field_id}", {"name": "Cancha Smoke A1", "location": "Norte", "capacity": 250}, expect=200)
 check("editar sede", (payload.get("data") or {}).get("name") == "Cancha Smoke A1")
 
+# --- Clubes ---
+print("\nClubes")
+status, payload = call("POST", "/admin/clubs",
+                       {"name": "Smoke CF", "short_name": "SCF", "location": "Guatemala", "founded_in": 1999},
+                       expect=201)
+club_id = (payload.get("data") or {}).get("id")
+check("club creado", bool(club_id))
+
+status, payload = call("POST", "/admin/clubs", {"name": "Smoke CF"})
+check("rechaza club duplicado", status == 409, f"status={status}")
+
 # --- Equipos y jugadores ---
 print("\nEquipos y jugadores")
 team_ids = []
-for name in ["Alfa", "Bravo", "Charlie", "Delta"]:
-    status, payload = call("POST", "/admin/teams", {"name": f"Smoke {name}", "manager_id": 1, "tournament_id": tid}, expect=201)
+# Alfa y Bravo son dos divisiones del mismo club; el resto son independientes.
+for name, division in [("Alfa", "Primera"), ("Bravo", "Reserva"), ("Charlie", ""), ("Delta", "")]:
+    body = {"name": f"Smoke {name}", "manager_id": 1, "tournament_id": tid}
+    if division:
+        body["club_id"] = club_id
+        body["division"] = division
+    status, payload = call("POST", "/admin/teams", body, expect=201)
     team_ids.append((payload.get("data") or {}).get("id"))
 check("4 equipos creados", all(team_ids), str(team_ids))
+
+status, payload = call("GET", f"/admin/clubs/{club_id}", expect=200)
+divisions = sorted(t.get("division", "") for t in ((payload.get("data") or {}).get("teams") or []))
+check("un club agrupa varias divisiones", divisions == ["Primera", "Reserva"], str(divisions))
 
 status, payload = call("POST", f"/admin/teams/{team_ids[0]}/players",
                        {"name": "Goleador Uno", "document": "1111222233330", "number": 9}, expect=201)
@@ -136,6 +156,16 @@ check("búsqueda por documento", len(payload.get("data") or []) == 1)
 status, payload = call("POST", f"/admin/teams/{team_ids[1]}/players",
                        {"name": "Rival Uno", "document": "1111222233332", "number": 7}, expect=201)
 rival_player = (payload.get("data") or {}).get("player_id")
+
+# Dar de baja y volver a inscribir es rutina (un jugador que vuelve tras una
+# temporada fuera). El borrado es lógico, así que el dorsal tiene que liberarse.
+status, _ = call("POST", f"/admin/teams/{team_ids[3]}/players",
+                 {"name": "Va y Vuelve", "document": "1111222233333", "number": 11}, expect=201)
+status, _ = call("DELETE", f"/admin/teams/{team_ids[3]}/players/{(call('GET', f'/public/teams/{team_ids[3]}/players')[1].get('data') or [{}])[0].get('player_id')}", expect=200)
+check("dar de baja a un jugador", status == 200)
+status, payload = call("POST", f"/admin/teams/{team_ids[3]}/players",
+                       {"name": "Va y Vuelve", "document": "1111222233333", "number": 11})
+check("el dorsal se libera al dar de baja", status == 201, f"status={status} · {payload.get('message')}")
 
 # --- Grupos ---
 print("\nGrupos")
@@ -238,6 +268,31 @@ print("\nEstadísticas")
 status, payload = call("GET", f"/public/tournaments/{tid}/player-stats", expect=200)
 check("estadísticas de jugador responden", isinstance(payload.get("data"), list))
 
+status, payload = call("GET", f"/public/players/{player_id}/profile", expect=200)
+profile = payload.get("data") or {}
+check("ficha del jugador responde", profile.get("player", {}).get("id") == player_id)
+check("la ficha nombra sus plantillas",
+      all(s.get("team_name") for s in profile.get("squads") or []),
+      str([s.get("team_name") for s in profile.get("squads") or []]))
+check("la ficha totaliza su carrera", isinstance(profile.get("totals", {}).get("matches_played"), int))
+
+# --- Paginación ---
+print("\nPaginación")
+status, payload = call("GET", f"/admin/teams?tournament_id={tid}&page=1&per_page=2", expect=200)
+meta = payload.get("meta") or {}
+check("una página devuelve solo su tramo", len(payload.get("data") or []) == 2, str(len(payload.get("data") or [])))
+check("meta cuenta el total real", meta.get("total") == 4, str(meta.get("total")))
+check("meta calcula la última página", meta.get("last_page") == 2, str(meta.get("last_page")))
+
+status, payload = call("GET", f"/admin/teams?tournament_id={tid}&page=2&per_page=2", expect=200)
+check("la segunda página trae el resto", len(payload.get("data") or []) == 2)
+
+status, payload = call("GET", f"/admin/teams?tournament_id={tid}", expect=200)
+check("sin page ni per_page devuelve todo", len(payload.get("data") or []) == 4 and payload.get("meta") is None)
+
+status, payload = call("GET", "/admin/audit-logs?page=1&per_page=5", expect=200)
+check("la bitácora pagina", isinstance(payload.get("data"), list) and payload.get("meta") is not None)
+
 # --- Fase eliminatoria ---
 print("\nFase eliminatoria")
 status, payload = call("POST", "/admin/tournaments", {
@@ -288,12 +343,30 @@ status, payload = call("POST", f"/admin/tournaments/{cup_id}/generate-knockout")
 check("no regenera una ronda sin terminar", status in (400, 409),
       f"status={status} · {payload.get('message')}")
 
-# Resolve both ties on aggregate: the away team of leg 1 wins each.
 first_legs = sorted([m for m in semis if m["round"] == 1], key=lambda m: m["id"])
 second_legs = sorted([m for m in semis if m["round"] == 2], key=lambda m: m["id"])
-for one, two in zip(first_legs, second_legs):
-    finish(one["id"], 0, 1)   # visitante gana 1-0
-    finish(two["id"], 0, 2)   # y gana la vuelta 2-0 como local
+
+# La segunda llave se resuelve en el marcador: el visitante de la ida gana ambas.
+finish(first_legs[1]["id"], 0, 1)
+finish(second_legs[1]["id"], 0, 2)
+
+# La primera queda 2-2 en el global, que es justo lo que los penales existen para
+# resolver.
+finish(first_legs[0]["id"], 1, 1)
+finish(second_legs[0]["id"], 1, 1)
+
+status, payload = call("POST", f"/admin/tournaments/{cup_id}/generate-knockout")
+check("una llave empatada sin definir no avanza", status in (400, 409),
+      f"status={status} · {payload.get('message')}")
+
+status, payload = call("PATCH", f"/admin/matches/{second_legs[0]['id']}",
+                       {"went_to_extra_time": True, "went_to_penalties": True,
+                        "home_penalties": 4, "away_penalties": 2}, expect=200)
+shootout_winner = second_legs[0]["home_team_id"]
+check("la tanda de penales se guarda aparte del marcador",
+      (payload.get("data") or {}).get("home_penalties") == 4 and
+      (payload.get("data") or {}).get("home_score") == 1,
+      str((payload.get("data") or {}).get("home_score")))
 
 status, payload = call("POST", f"/admin/tournaments/{cup_id}/generate-knockout", expect=200)
 final_round = payload.get("data") or []
@@ -307,6 +380,8 @@ finalists = {m["home_team_id"] for m in final_round if m["stage"] == "final"} | 
 third_place = {m["home_team_id"] for m in final_round if m["stage"] == "third-place"} | \
               {m["away_team_id"] for m in final_round if m["stage"] == "third-place"}
 check("los finalistas no juegan el tercer lugar", not (finalists & third_place))
+check("el ganador de la tanda avanza", shootout_winner in finalists,
+      f"{shootout_winner} no está en {finalists}")
 
 status, payload = call("GET", f"/public/tournaments/{cup_id}/bracket", expect=200)
 rounds = payload.get("data") or []
@@ -329,6 +404,11 @@ for team_id in [*team_ids, *cup_teams]:
         leftovers += 1
 check("los equipos de prueba se eliminan", leftovers == 0, f"{leftovers} quedaron sin borrar")
 call("DELETE", f"/admin/fields/{field_id}")
+
+# El club se borra al final: su nombre es único, así que dejarlo haría fallar
+# la siguiente corrida.
+status, _ = call("DELETE", f"/admin/clubs/{club_id}")
+check("borrar club de prueba", status == 200, f"status={status}")
 
 print("\n" + "=" * 52)
 if FAILURES:

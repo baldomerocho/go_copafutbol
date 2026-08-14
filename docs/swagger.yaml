@@ -1066,6 +1066,9 @@ definitions:
     properties:
       active:
         type: boolean
+      division:
+        example: Primera
+        type: string
       id:
         type: integer
       is_captain:
@@ -1084,6 +1087,9 @@ definitions:
         type: boolean
       team_id:
         type: integer
+      team_name:
+        example: Deportivo Central
+        type: string
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.SettingAppPublicResponse:
     properties:
@@ -1813,7 +1819,30 @@ info:
 paths:
   /admin/audit-logs:
     get:
-      description: Retrieve system-wide audit logs (Admin only)
+      description: |-
+        Retrieve system-wide audit logs (Admin only). This table only grows,
+        so it is paginated and filterable by entity and by actor.
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (max 200)
+        in: query
+        name: per_page
+        type: integer
+      - description: Filter by entity, e.g. match
+        in: query
+        name: entity
+        type: string
+      - description: Filter by action
+        in: query
+        name: action
+        type: string
+      - description: Filter by the user who acted
+        in: query
+        name: user_id
+        type: integer
       produces:
       - application/json
       responses:

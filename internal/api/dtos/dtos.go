@@ -255,6 +255,8 @@ type RosterEntryRequest struct {
 type RosterEntryResponse struct {
 	ID        uint           `json:"id"`
 	TeamID    uint           `json:"team_id"`
+	TeamName  string         `json:"team_name" example:"Deportivo Central"`
+	Division  string         `json:"division" example:"Primera"`
 	PlayerID  uint           `json:"player_id"`
 	Player    PlayerResponse `json:"player"`
 	Number    int            `json:"number" example:"7"`

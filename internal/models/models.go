@@ -312,6 +312,7 @@ func (p Player) Age() int {
 type TeamPlayer struct {
 	gorm.Model
 	TeamID    uint   `gorm:"uniqueIndex:idx_team_player;uniqueIndex:idx_team_number" json:"team_id" example:"1"`
+	Team      *Team  `json:"team,omitempty"`
 	PlayerID  uint   `gorm:"uniqueIndex:idx_team_player" json:"player_id" example:"1"`
 	Player    Player `json:"player"`
 	Number    int    `gorm:"uniqueIndex:idx_team_number" json:"number" example:"7"`

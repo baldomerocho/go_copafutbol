@@ -13,6 +13,41 @@ func Backfill() {
 	backfillClubs()
 	backfillRosters()
 	dropLegacyPlayerTeamConstraint()
+	pruneOrphanRosterEntries()
+	softDeleteAwareUniqueIndexes()
+}
+
+// softDeleteAwareUniqueIndexes rebuilds the unique indexes AutoMigrate creates so
+// they only cover live rows.
+//
+// Everything here is soft-deleted, so a plain unique index keeps the value taken
+// forever: delete a club and its name can never be reused, take a player off a
+// squad and neither they nor their shirt number can ever come back. Postgres
+// partial indexes are the fix, and GORM tags cannot express them.
+func softDeleteAwareUniqueIndexes() {
+	partial := []struct{ name, table, columns string }{
+		{"idx_clubs_name", "clubs", "name"},
+		{"idx_players_document", "players", "document"},
+		{"idx_team_player", "team_players", "team_id, player_id"},
+		{"idx_team_number", "team_players", "team_id, number"},
+	}
+
+	for _, index := range partial {
+		DB.Exec("DROP INDEX IF EXISTS " + index.name)
+		DB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS " + index.name +
+			" ON " + index.table + " (" + index.columns + ") WHERE deleted_at IS NULL")
+	}
+}
+
+// pruneOrphanRosterEntries clears roster rows whose squad no longer exists. Team
+// deletion used to take the players with it instead of the entries, which left the
+// entries pointing nowhere and made disbanded squads surface as nameless rows on
+// every affected player's card.
+func pruneOrphanRosterEntries() {
+	DB.Exec(`DELETE FROM team_players tp
+	         WHERE NOT EXISTS (
+	             SELECT 1 FROM teams t WHERE t.id = tp.team_id AND t.deleted_at IS NULL
+	         )`)
 }
 
 // dropLegacyPlayerTeamConstraint removes the foreign key left behind by the old

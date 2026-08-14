@@ -131,7 +131,8 @@ const catalogsJSON = `{
 		{"id": "away_goals", "name": "Goles de visitante"},
 		{"id": "extra_time", "name": "Tiempo extra"},
 		{"id": "penalties", "name": "Penales"},
-		{"id": "fair_play", "name": "Fair play"}
+		{"id": "fair_play", "name": "Fair play"},
+		{"id": "higher_seed", "name": "Mejor posición de grupo"}
 	],
 	"team_divisions": [
 		{"id": "Primera", "name": "Primera"},

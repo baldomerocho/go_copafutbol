@@ -127,8 +127,13 @@ func (h *PlayerHandler) Profile(c echo.Context) error {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Player not found", nil))
 	}
 
+	// Joining teams drops entries whose squad was deleted, so a disbanded team never
+	// shows up as a nameless row on the card.
 	var entries []models.TeamPlayer
-	db.DB.Preload("Player").Where("player_id = ?", player.ID).Find(&entries)
+	db.DB.Preload("Player").Preload("Team").
+		Joins("JOIN teams ON teams.id = team_players.team_id AND teams.deleted_at IS NULL").
+		Where("team_players.player_id = ?", player.ID).
+		Find(&entries)
 
 	// One record per tournament the player has appeared in.
 	var tournamentIDs []uint

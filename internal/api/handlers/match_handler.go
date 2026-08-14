@@ -143,6 +143,31 @@ func (h *MatchHandler) Update(c echo.Context) error {
 	if req.AwayScore != nil {
 		match.AwayScore = *req.AwayScore
 	}
+	if req.WentToExtraTime != nil {
+		match.WentToExtraTime = *req.WentToExtraTime
+	}
+	if req.WentToPenalties != nil {
+		match.WentToPenalties = *req.WentToPenalties
+	}
+	if req.HomePenalties != nil {
+		match.HomePenalties = *req.HomePenalties
+	}
+	if req.AwayPenalties != nil {
+		match.AwayPenalties = *req.AwayPenalties
+	}
+
+	// A shootout that ends level decided nothing, and recording one on a group match
+	// would silently do nothing: only ties need a winner.
+	if match.WentToPenalties {
+		if match.Stage == models.StageGroup {
+			return c.JSON(http.StatusBadRequest,
+				dtos.NewResponse[interface{}](nil, "Only knockout matches are decided by a shootout", nil))
+		}
+		if match.HomePenalties == match.AwayPenalties {
+			return c.JSON(http.StatusBadRequest,
+				dtos.NewResponse[interface{}](nil, "A shootout has to produce a winner", nil))
+		}
+	}
 
 	// Starting a match stamps the kickoff time when the caller did not supply one.
 	if match.Status == models.MatchLive && match.ActualStartTime == nil {
@@ -701,11 +726,43 @@ func resolveTie(tournament models.Tournament, tie *knockoutTie) (uint, error) {
 			if winner := cleanerSide(tournament.ID, tie.teams); winner != 0 {
 				return winner, nil
 			}
+
+		case models.KnockoutHigherSeed:
+			if winner := betterSeed(tournament, tie.teams); winner != 0 {
+				return winner, nil
+			}
 		}
 	}
 
 	return 0, fmt.Errorf("a tie ended level on aggregate (%d-%d) and none of the tournament's tiebreaks resolved it — record extra time or a shootout",
 		tie.goals[first], tie.goals[second])
+}
+
+// betterSeed returns whichever team finished higher in the group phase, or 0 when
+// neither appears in the tables or both sit in the same position. Teams from
+// different groups are compared by the place they took in their own group, which is
+// the convention when a cup seeds its bracket from several groups.
+func betterSeed(tournament models.Tournament, teams [2]uint) uint {
+	place := map[uint]int{}
+
+	for _, table := range tsvc.Tables(tournament) {
+		for _, entry := range table.Entries {
+			for _, teamID := range teams {
+				if entry.TeamID == teamID {
+					place[teamID] = entry.Position
+				}
+			}
+		}
+	}
+
+	first, second := place[teams[0]], place[teams[1]]
+	if first == 0 || second == 0 || first == second {
+		return 0
+	}
+	if first < second {
+		return teams[0]
+	}
+	return teams[1]
 }
 
 // cleanerSide returns whichever team collected fewer disciplinary points in the
