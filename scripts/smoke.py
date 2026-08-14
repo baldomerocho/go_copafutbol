@@ -308,6 +308,14 @@ status, _ = call("DELETE", f"/admin/tournaments/{tid}", expect=200)
 check("borrar torneo en cascada", status == 200)
 status, _ = call("GET", f"/public/tournaments/{tid}")
 check("torneo ya no existe", status == 404, f"status={status}")
+
+# Deleting a tournament frees its teams rather than deleting them, so the run has
+# to take its own teams with it or the database fills up with orphans.
+leftovers = 0
+for team_id in [*team_ids, *cup_teams]:
+    if call("DELETE", f"/admin/teams/{team_id}")[0] != 200:
+        leftovers += 1
+check("los equipos de prueba se eliminan", leftovers == 0, f"{leftovers} quedaron sin borrar")
 call("DELETE", f"/admin/fields/{field_id}")
 
 print("\n" + "=" * 52)
