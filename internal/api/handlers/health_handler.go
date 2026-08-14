@@ -5,6 +5,7 @@ import (
 
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
+	"github.com/baldomerocho/copafutbol/internal/services/cache"
 	"github.com/labstack/echo/v4"
 )
 
@@ -17,7 +18,7 @@ import (
 // @Failure 503 {object} dtos.BaseResponse[map[string]string]
 // @Router /health [get]
 func Health(c echo.Context) error {
-	status := map[string]string{"api": "ok", "database": "ok"}
+	status := map[string]string{"api": "ok", "database": "ok", "cache": cache.Backend()}
 
 	sqlDB, err := db.DB.DB()
 	if err != nil || sqlDB.Ping() != nil {

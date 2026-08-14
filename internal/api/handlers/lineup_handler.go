@@ -6,6 +6,7 @@ import (
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
 	"github.com/baldomerocho/copafutbol/internal/models"
+	"github.com/baldomerocho/copafutbol/internal/services/roster"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 )
@@ -122,7 +123,7 @@ func (h *LineupHandler) SetLineup(c echo.Context) error {
 
 	// Every listed player must belong to this team.
 	var validCount int64
-	db.DB.Model(&models.Player{}).Where("team_id = ? AND id IN ?", team.ID, playerIDs).Count(&validCount)
+	db.DB.Model(&models.TeamPlayer{}).Where("team_id = ? AND player_id IN ?", team.ID, playerIDs).Count(&validCount)
 	if len(playerIDs) > 0 && int(validCount) != len(playerIDs) {
 		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "The lineup includes players that do not belong to this team", nil))
 	}
@@ -189,9 +190,8 @@ func (h *LineupHandler) SetPosition(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
 
-	var player models.Player
-	if err := db.DB.Where("id = ? AND team_id = ?", req.PlayerID, team.ID).First(&player).Error; err != nil {
-		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "That player does not belong to this team", nil))
+	if !roster.Contains(team.ID, req.PlayerID) {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "That player is not registered with this team", nil))
 	}
 
 	if activeSuspensionPlayerIDs(match.TournamentID, []uint{req.PlayerID})[req.PlayerID] {

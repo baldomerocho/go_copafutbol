@@ -116,6 +116,12 @@ func (h *PaymentHandler) GetAll(c echo.Context) error {
 		query = query.Where("manager_id = ?", userID)
 	}
 
+	paging := pagingFrom(c)
+	query, meta, err := applyPaging(query, &models.Payment{}, paging)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch payments", nil))
+	}
+
 	if err := query.
 		Preload("Team", func(db *gorm.DB) *gorm.DB {
 			return db.Select("id", "name")
@@ -123,11 +129,13 @@ func (h *PaymentHandler) GetAll(c echo.Context) error {
 		Preload("Tournament", func(db *gorm.DB) *gorm.DB {
 			return db.Select("id", "name")
 		}).
+		Order("created_at desc").
 		Find(&payments).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch payments", nil))
 	}
 
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPaymentResponseList(payments), "Payments fetched successfully", nil))
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPaymentResponseList(payments),
+		"Payments fetched successfully", finishPaging(meta, paging, len(payments))))
 }
 
 type UpdatePaymentStatusRequest struct {

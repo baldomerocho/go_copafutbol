@@ -72,8 +72,10 @@ func (h *DashboardHandler) GetManagerStats(c echo.Context) error {
 
 	db.DB.Model(&models.Team{}).Where("manager_id = ?", managerID).Count(&stats.MyTeams)
 
-	db.DB.Model(&models.Player{}).
-		Joins("join teams on teams.id = players.team_id").
+	// Registrations, not people: the same player on two of the manager's squads
+	// counts once per squad, which is what a delegate expects to see.
+	db.DB.Model(&models.TeamPlayer{}).
+		Joins("join teams on teams.id = team_players.team_id").
 		Where("teams.manager_id = ?", managerID).
 		Count(&stats.TotalPlayers)
 

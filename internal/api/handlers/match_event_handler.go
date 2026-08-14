@@ -65,7 +65,7 @@ func (h *MatchEventHandler) Create(c echo.Context) error {
 	}
 	if req.PlayerID != nil {
 		var count int64
-		db.DB.Model(&models.Player{}).Where("id = ? AND team_id = ?", *req.PlayerID, req.TeamID).Count(&count)
+		db.DB.Model(&models.TeamPlayer{}).Where("player_id = ? AND team_id = ?", *req.PlayerID, req.TeamID).Count(&count)
 		if count == 0 {
 			return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "That player does not belong to the team", nil))
 		}
@@ -79,10 +79,7 @@ func (h *MatchEventHandler) Create(c echo.Context) error {
 			return err
 		}
 		// A goal is only real once the scoreboard reflects it.
-		if event.Type == models.EventGoal {
-			return applyGoal(tx, &match, event.TeamID, 1)
-		}
-		return nil
+		return applyGoal(tx, &match, event, 1)
 	})
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not register event", nil))
@@ -93,6 +90,7 @@ func (h *MatchEventHandler) Create(c echo.Context) error {
 		notifySuspension(*suspension, event)
 	}
 
+	invalidateTournament(c.Request().Context(), match.TournamentID)
 	utils.LogAction(currentUserID(c), "CREATE_MATCH_EVENT", "MatchEvent", event.ID, nil, event)
 	notifyEvent(match, event)
 
@@ -129,10 +127,8 @@ func (h *MatchEventHandler) Delete(c echo.Context) error {
 	}
 
 	err := db.DB.Transaction(func(tx *gorm.DB) error {
-		if event.Type == models.EventGoal {
-			if err := applyGoal(tx, &match, event.TeamID, -1); err != nil {
-				return err
-			}
+		if err := applyGoal(tx, &match, event, -1); err != nil {
+			return err
 		}
 		// Drop the sanction this event triggered, if it is still unserved.
 		if err := tx.Where("match_event_id = ? AND matches_served = 0", event.ID).
@@ -145,20 +141,32 @@ func (h *MatchEventHandler) Delete(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not delete event", nil))
 	}
 
+	invalidateTournament(c.Request().Context(), match.TournamentID)
 	utils.LogAction(currentUserID(c), "DELETE_MATCH_EVENT", "MatchEvent", event.ID, event, nil)
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(buildEventResponse(event), "Event deleted successfully", nil))
 }
 
-// applyGoal moves the scoreboard by delta for the scoring team. Scores are stored
-// on the match so listings stay cheap; the events remain the source of truth.
-func applyGoal(tx *gorm.DB, match *models.Match, teamID uint, delta int) error {
-	column := "home_score"
-	if teamID == match.AwayTeamID {
-		column = "away_score"
+// applyGoal moves the scoreboard by delta for whichever side the event credits.
+// An own goal credits the opponent, which is why the scoring team is derived from
+// the event rather than taken as given. Scores are stored on the match so listings
+// stay cheap; the events remain the source of truth.
+func applyGoal(tx *gorm.DB, match *models.Match, event models.MatchEvent, delta int) error {
+	scores, creditsOpponent := event.Type.Scores()
+	if !scores {
+		return nil
 	}
 
-	if column == "home_score" {
+	credited := event.TeamID
+	if creditsOpponent {
+		if credited == match.HomeTeamID {
+			credited = match.AwayTeamID
+		} else {
+			credited = match.HomeTeamID
+		}
+	}
+
+	if credited == match.HomeTeamID {
 		match.HomeScore = maxInt(0, match.HomeScore+delta)
 		return tx.Model(match).Update("home_score", match.HomeScore).Error
 	}

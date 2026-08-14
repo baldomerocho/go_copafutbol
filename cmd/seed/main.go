@@ -65,7 +65,8 @@ func main() {
 func resetDomain() {
 	log.Println("Resetting domain tables...")
 
-	// Ordered child-first so foreign keys never block a delete.
+	// Ordered child-first so foreign keys never block a delete: rosters before the
+	// people and squads they point at, squads before their clubs and tournaments.
 	statements := []string{
 		"DELETE FROM tournament_group_teams",
 		"DELETE FROM match_events",
@@ -75,8 +76,10 @@ func resetDomain() {
 		"DELETE FROM matches",
 		"DELETE FROM tournament_groups",
 		"DELETE FROM tournament_extra_prices",
+		"DELETE FROM team_players",
 		"DELETE FROM players",
 		"DELETE FROM teams",
+		"DELETE FROM clubs",
 		"DELETE FROM tournaments",
 		"DELETE FROM notification_logs",
 		"DELETE FROM audit_logs",

@@ -43,7 +43,7 @@ func (h *SuspensionHandler) List(c echo.Context) error {
 		query = query.Where("player_id = ?", playerID)
 	}
 	if teamID := c.QueryParam("team_id"); teamID != "" {
-		query = query.Where("player_id IN (SELECT id FROM players WHERE team_id = ?)", teamID)
+		query = query.Where("player_id IN (SELECT player_id FROM team_players WHERE team_id = ? AND deleted_at IS NULL)", teamID)
 	}
 
 	switch c.QueryParam("active") {
@@ -58,12 +58,19 @@ func (h *SuspensionHandler) List(c echo.Context) error {
 		}
 	}
 
+	paging := pagingFrom(c)
+	query, meta, err := applyPaging(query, &models.Suspension{}, paging)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch suspensions", nil))
+	}
+
 	var suspensions []models.Suspension
 	if err := query.Order("created_at desc").Find(&suspensions).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch suspensions", nil))
 	}
 
-	return c.JSON(http.StatusOK, dtos.NewResponse(hydrateSuspensions(suspensions), "Suspensions fetched successfully", nil))
+	return c.JSON(http.StatusOK, dtos.NewResponse(hydrateSuspensions(suspensions),
+		"Suspensions fetched successfully", finishPaging(meta, paging, len(suspensions))))
 }
 
 // Update godoc
@@ -128,14 +135,22 @@ func hydrateSuspensions(suspensions []models.Suspension) []dtos.SuspensionRespon
 func hydrateSuspension(s models.Suspension) dtos.SuspensionResponse {
 	res := mappers.ToSuspensionResponse(s)
 
-	if s.Player.ID != 0 {
-		var team models.Team
-		if err := db.DB.First(&team, s.Player.TeamID).Error; err == nil {
-			res.TeamID = team.ID
-			res.TeamName = team.Name
-		}
+	if team, ok := squadOf(s.PlayerID, s.TournamentID); ok {
+		res.TeamID = team.ID
+		res.TeamName = team.Name
 	}
 	return res
+}
+
+// squadOf finds which squad a player represents in a tournament. A person can sit
+// on several rosters, so the tournament is what narrows it to one.
+func squadOf(playerID, tournamentID uint) (models.Team, bool) {
+	var team models.Team
+	err := db.DB.
+		Joins("JOIN team_players tp ON tp.team_id = teams.id AND tp.deleted_at IS NULL").
+		Where("tp.player_id = ? AND teams.tournament_id = ?", playerID, tournamentID).
+		First(&team).Error
+	return team, err == nil
 }
 
 func notifySuspensionLifted(s models.Suspension) {
@@ -143,8 +158,8 @@ func notifySuspensionLifted(s models.Suspension) {
 	if err := db.DB.First(&player, s.PlayerID).Error; err != nil {
 		return
 	}
-	var team models.Team
-	if err := db.DB.First(&team, player.TeamID).Error; err != nil {
+	team, ok := squadOf(s.PlayerID, s.TournamentID)
+	if !ok {
 		return
 	}
 	notifications.GlobalService.Notify(team.ManagerID,

@@ -7,6 +7,7 @@ import (
 	"github.com/baldomerocho/copafutbol/internal/config"
 	"github.com/baldomerocho/copafutbol/internal/db"
 	"github.com/baldomerocho/copafutbol/internal/seeder"
+	"github.com/baldomerocho/copafutbol/internal/services/cache"
 	"github.com/baldomerocho/copafutbol/internal/services/notifications"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -36,6 +37,9 @@ import (
 func main() {
 	// Initialize config
 	config.LoadConfig()
+
+	// The cache is picked before anything reads through it.
+	cache.Init(config.AppConfig.RedisURL)
 
 	// Initialize database
 	db.InitDB()

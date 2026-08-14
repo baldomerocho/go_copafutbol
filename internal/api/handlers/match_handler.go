@@ -1,14 +1,17 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
 	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
+	"github.com/baldomerocho/copafutbol/internal/services/cache"
 	"github.com/baldomerocho/copafutbol/internal/services/notifications"
 	tsvc "github.com/baldomerocho/copafutbol/internal/services/tournament"
 	"github.com/baldomerocho/copafutbol/internal/utils"
@@ -167,6 +170,7 @@ func (h *MatchHandler) Update(c echo.Context) error {
 		notifyResult(match)
 	}
 
+	invalidateTournament(c.Request().Context(), match.TournamentID)
 	utils.LogAction(currentUserID(c), "UPDATE_MATCH", "Match", match.ID, before, match)
 
 	db.DB.Preload("HomeTeam").Preload("AwayTeam").Preload("Field").First(&match, match.ID)
@@ -202,6 +206,7 @@ func (h *MatchHandler) Delete(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not delete match", nil))
 	}
 
+	invalidateTournament(c.Request().Context(), match.TournamentID)
 	utils.LogAction(currentUserID(c), "DELETE_MATCH", "Match", match.ID, match, nil)
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToMatchResponse(match), "Match deleted successfully", nil))
@@ -264,12 +269,19 @@ func (h *MatchHandler) GetAll(c echo.Context) error {
 		}
 	}
 
+	paging := pagingFrom(c)
+	query, meta, err := applyPaging(query, &models.Match{}, paging)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch matches", nil))
+	}
+
 	var matches []models.Match
 	if err := query.Order("estimated_start_time asc, id asc").Find(&matches).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch matches", nil))
 	}
 
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToMatchResponseList(matches), "Matches fetched successfully", nil))
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToMatchResponseList(matches),
+		"Matches fetched successfully", finishPaging(meta, paging, len(matches))))
 }
 
 // GetByID godoc
@@ -308,26 +320,54 @@ func (h *MatchHandler) GetByID(c echo.Context) error {
 // @Success 200 {object} dtos.BaseResponse[dtos.StandingsResponse]
 // @Router /public/tournaments/{id}/standings [get]
 func (h *MatchHandler) GetStandings(c echo.Context) error {
-	var tournament models.Tournament
-	err := db.DB.Preload("Teams").
-		Preload("Groups", func(d *gorm.DB) *gorm.DB { return d.Order("name asc") }).
-		Preload("Groups.Teams").
-		First(&tournament, c.Param("id")).Error
+	tournamentID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid tournament id", nil))
+	}
+
+	// A table is a full sweep of the tournament's finished matches and their
+	// events, so it is worth caching. Anything that can change it calls
+	// invalidateTournament, which drops the whole prefix.
+	response, err := cache.Remember(c.Request().Context(),
+		tournamentCacheKey(uint(tournamentID), "standings"),
+		2*time.Minute,
+		func() (dtos.StandingsResponse, error) {
+			var tournament models.Tournament
+			err := db.DB.Preload("Teams").
+				Preload("Groups", func(d *gorm.DB) *gorm.DB { return d.Order("name asc") }).
+				Preload("Groups.Teams").
+				First(&tournament, tournamentID).Error
+			if err != nil {
+				return dtos.StandingsResponse{}, err
+			}
+
+			return dtos.StandingsResponse{
+				TournamentID:   tournament.ID,
+				TournamentName: tournament.Name,
+				Type:           tournament.Type,
+				Tiebreakers:    tournament.TiebreakerList(),
+				PointsWin:      tournament.PointsWin,
+				PointsDraw:     tournament.PointsDraw,
+				Groups:         tsvc.Tables(tournament),
+			}, nil
+		})
 	if err != nil {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
 	}
 
-	response := dtos.StandingsResponse{
-		TournamentID:   tournament.ID,
-		TournamentName: tournament.Name,
-		Type:           tournament.Type,
-		Tiebreakers:    tournament.TiebreakerList(),
-		PointsWin:      tournament.PointsWin,
-		PointsDraw:     tournament.PointsDraw,
-		Groups:         tsvc.Tables(tournament),
-	}
-
 	return c.JSON(http.StatusOK, dtos.NewResponse(response, "Standings calculated successfully", nil))
+}
+
+// tournamentCacheKey namespaces every derived value by tournament, so one
+// tournament's activity never evicts another's.
+func tournamentCacheKey(tournamentID uint, kind string) string {
+	return fmt.Sprintf("tournament:%d:%s", tournamentID, kind)
+}
+
+// invalidateTournament drops everything derived from a tournament's results. Call
+// it after anything that can move a table: a score, an event, a finished match.
+func invalidateTournament(ctx context.Context, tournamentID uint) {
+	cache.Forget(ctx, fmt.Sprintf("tournament:%d:", tournamentID))
 }
 
 // GetBracket godoc
@@ -529,7 +569,7 @@ func (h *MatchHandler) GenerateKnockout(c echo.Context) error {
 	// The third-place match is played alongside the final, between the teams the
 	// semi-finals eliminated.
 	if stage == models.StageFinal && tournament.ThirdPlaceMatch {
-		if losers := semiFinalLosers(tournament.ID); len(losers) == 2 {
+		if losers := semiFinalLosers(tournament); len(losers) == 2 {
 			slot, fieldID := scheduler.Next(kickoff)
 			generated = append(generated, models.Match{
 				TournamentID:       tournament.ID,
@@ -555,20 +595,26 @@ func (h *MatchHandler) GenerateKnockout(c echo.Context) error {
 		fmt.Sprintf("%s generated with %d matches", stage, len(generated)), nil))
 }
 
-// tieWinners resolves a knockout round into the teams that go through. A single
-// match is decided by its score; two legs are decided on aggregate, which is why
-// the legs have to be folded together before a winner exists.
-func tieWinners(matches []models.Match) ([]uint, error) {
-	type tie struct {
-		teams  [2]uint
-		goals  map[uint]int
-		played int
-	}
+// knockoutTie folds the one or two legs of a pairing into the totals a winner is
+// read from.
+type knockoutTie struct {
+	teams     [2]uint
+	goals     map[uint]int // aggregate over both legs
+	awayGoals map[uint]int // goals scored as the visiting side
+	penalties map[uint]int // shootout, kept out of the aggregate
+	shootout  bool
+	legs      int
+}
 
-	// Both legs of a tie share the same pair of teams, so an order-independent
-	// key groups them without needing a tie id on the row.
+// tieWinners resolves a knockout round into the teams that go through. A single
+// match is decided by its score; two legs are decided on aggregate. When the tie
+// is still level the tournament's own chain decides — away goals, then whatever
+// the organizer recorded for extra time and penalties.
+func tieWinners(tournament models.Tournament, matches []models.Match) ([]uint, error) {
+	// Both legs of a tie share the same pair of teams, so an order-independent key
+	// groups them without needing a tie id on the row.
 	order := []string{}
-	ties := map[string]*tie{}
+	ties := map[string]*knockoutTie{}
 
 	for _, m := range matches {
 		low, high := m.HomeTeamID, m.AwayTeamID
@@ -577,35 +623,120 @@ func tieWinners(matches []models.Match) ([]uint, error) {
 		}
 		key := fmt.Sprintf("%d-%d", low, high)
 
-		current, ok := ties[key]
+		tie, ok := ties[key]
 		if !ok {
-			current = &tie{teams: [2]uint{low, high}, goals: map[uint]int{}}
-			ties[key] = current
+			tie = &knockoutTie{
+				teams:     [2]uint{low, high},
+				goals:     map[uint]int{},
+				awayGoals: map[uint]int{},
+				penalties: map[uint]int{},
+			}
+			ties[key] = tie
 			order = append(order, key)
 		}
 
-		current.goals[m.HomeTeamID] += m.HomeScore
-		current.goals[m.AwayTeamID] += m.AwayScore
-		current.played++
+		tie.goals[m.HomeTeamID] += m.HomeScore
+		tie.goals[m.AwayTeamID] += m.AwayScore
+		tie.awayGoals[m.AwayTeamID] += m.AwayScore
+		tie.legs++
+
+		if m.WentToPenalties {
+			tie.shootout = true
+			tie.penalties[m.HomeTeamID] += m.HomePenalties
+			tie.penalties[m.AwayTeamID] += m.AwayPenalties
+		}
 	}
 
 	winners := make([]uint, 0, len(order))
 	for _, key := range order {
-		t := ties[key]
-		first, second := t.teams[0], t.teams[1]
-
-		switch {
-		case t.goals[first] > t.goals[second]:
-			winners = append(winners, first)
-		case t.goals[second] > t.goals[first]:
-			winners = append(winners, second)
-		default:
-			return nil, fmt.Errorf("a tie ended level on aggregate (%d-%d) and has no winner recorded",
-				t.goals[first], t.goals[second])
+		winner, err := resolveTie(tournament, ties[key])
+		if err != nil {
+			return nil, err
 		}
+		winners = append(winners, winner)
 	}
 
 	return winners, nil
+}
+
+// resolveTie applies the aggregate first and then the tournament's chain.
+func resolveTie(tournament models.Tournament, tie *knockoutTie) (uint, error) {
+	first, second := tie.teams[0], tie.teams[1]
+
+	if tie.goals[first] != tie.goals[second] {
+		if tie.goals[first] > tie.goals[second] {
+			return first, nil
+		}
+		return second, nil
+	}
+
+	for _, rule := range tournament.KnockoutTiebreakList() {
+		switch rule {
+		case models.KnockoutAwayGoals:
+			// Only meaningful over two legs; a single match has no away leg to compare.
+			if tie.legs < 2 {
+				continue
+			}
+			if tie.awayGoals[first] != tie.awayGoals[second] {
+				if tie.awayGoals[first] > tie.awayGoals[second] {
+					return first, nil
+				}
+				return second, nil
+			}
+
+		case models.KnockoutPenalties:
+			if tie.shootout && tie.penalties[first] != tie.penalties[second] {
+				if tie.penalties[first] > tie.penalties[second] {
+					return first, nil
+				}
+				return second, nil
+			}
+
+		case models.KnockoutExtraTime:
+			// Extra time is played into the score itself, so if the aggregate is
+			// still level either it was not played or it settled nothing.
+			continue
+
+		case models.KnockoutFairPlay:
+			if winner := cleanerSide(tournament.ID, tie.teams); winner != 0 {
+				return winner, nil
+			}
+		}
+	}
+
+	return 0, fmt.Errorf("a tie ended level on aggregate (%d-%d) and none of the tournament's tiebreaks resolved it — record extra time or a shootout",
+		tie.goals[first], tie.goals[second])
+}
+
+// cleanerSide returns whichever team collected fewer disciplinary points in the
+// tournament, or 0 when they are equally clean.
+func cleanerSide(tournamentID uint, teams [2]uint) uint {
+	points := map[uint]int{}
+
+	for _, teamID := range teams {
+		var yellows, reds int64
+		db.DB.Model(&models.MatchEvent{}).
+			Joins("JOIN matches ON matches.id = match_events.match_id").
+			Where("matches.tournament_id = ? AND match_events.team_id = ? AND match_events.type = ?",
+				tournamentID, teamID, models.EventYellowCard).
+			Count(&yellows)
+		db.DB.Model(&models.MatchEvent{}).
+			Joins("JOIN matches ON matches.id = match_events.match_id").
+			Where("matches.tournament_id = ? AND match_events.team_id = ? AND match_events.type = ?",
+				tournamentID, teamID, models.EventRedCard).
+			Count(&reds)
+
+		points[teamID] = int(yellows) + int(reds)*3
+	}
+
+	switch {
+	case points[teams[0]] < points[teams[1]]:
+		return teams[0]
+	case points[teams[1]] < points[teams[0]]:
+		return teams[1]
+	default:
+		return 0
+	}
 }
 
 // scheduleTies turns pairings into matches, laying out a second leg with the
@@ -656,13 +787,13 @@ func scheduleTies(tournament models.Tournament, stage models.MatchStage, ties []
 // semiFinalLosers returns the two teams the semi-finals knocked out. It resolves
 // each tie the same way the bracket does, so a two-legged semi yields one loser,
 // not one per leg.
-func semiFinalLosers(tournamentID uint) []uint {
+func semiFinalLosers(tournament models.Tournament) []uint {
 	var matches []models.Match
 	db.DB.Where("tournament_id = ? AND stage = ? AND status = ?",
-		tournamentID, models.StageSemi, models.MatchFinished).
+		tournament.ID, models.StageSemi, models.MatchFinished).
 		Order("id asc").Find(&matches)
 
-	winners, err := tieWinners(matches)
+	winners, err := tieWinners(tournament, matches)
 	if err != nil {
 		return nil
 	}
@@ -729,7 +860,7 @@ func knockoutQualifiers(tournament models.Tournament) ([]uint, string, error) {
 			}
 		}
 
-		winners, err := tieWinners(matches)
+		winners, err := tieWinners(tournament, matches)
 		if err != nil {
 			return nil, "", fmt.Errorf("%s: %w", stage, err)
 		}
@@ -768,31 +899,20 @@ func knockoutQualifiers(tournament models.Tournament) ([]uint, string, error) {
 // @Success 200 {object} dtos.BaseResponse[[]dtos.PlayerStatsResponse]
 // @Router /public/tournaments/{id}/player-stats [get]
 func (h *MatchHandler) GetPlayerStats(c echo.Context) error {
-	stats := []dtos.PlayerStatsResponse{}
-
-	query := db.DB.Table("match_events").
-		Select(`players.id as player_id, players.name as player_name, players.number as player_number,
-			teams.id as team_id, teams.name as team_name,
-			COUNT(CASE WHEN match_events.type = 'goal' THEN 1 END) as goals,
-			COUNT(CASE WHEN match_events.type = 'yellow_card' THEN 1 END) as yellows,
-			COUNT(CASE WHEN match_events.type = 'red_card' THEN 1 END) as reds`).
-		Joins("join matches on matches.id = match_events.match_id").
-		Joins("join players on players.id = match_events.player_id").
-		Joins("join teams on teams.id = match_events.team_id").
-		Where("matches.tournament_id = ? AND match_events.deleted_at IS NULL", c.Param("id")).
-		Group("players.id, players.name, players.number, teams.id, teams.name").
-		Order("goals DESC, yellows ASC, players.name ASC")
-
-	if limit := c.QueryParam("limit"); limit != "" {
-		var n int
-		if _, err := fmt.Sscanf(limit, "%d", &n); err == nil && n > 0 {
-			query = query.Limit(n)
-		}
+	tournamentID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid tournament id", nil))
 	}
 
-	if err := query.Scan(&stats).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch player stats", nil))
+	filter := playerStatsFilter{}
+	if teamID, err := strconv.ParseUint(c.QueryParam("team_id"), 10, 64); err == nil {
+		filter.TeamID = uint(teamID)
 	}
+	if limit, err := strconv.Atoi(c.QueryParam("limit")); err == nil && limit > 0 {
+		filter.Limit = limit
+	}
+
+	stats := playerStats(uint(tournamentID), filter)
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(stats, "Player stats fetched successfully", nil))
 }
@@ -802,7 +922,7 @@ func (h *MatchHandler) GetPlayerStats(c echo.Context) error {
 func serveSuspensions(match models.Match) {
 	var suspensions []models.Suspension
 	db.DB.Where(`tournament_id = ? AND is_active = ?
-		AND player_id IN (SELECT id FROM players WHERE team_id IN (?, ?))`,
+		AND player_id IN (SELECT player_id FROM team_players WHERE team_id IN (?, ?) AND deleted_at IS NULL)`,
 		match.TournamentID, true, match.HomeTeamID, match.AwayTeamID).
 		Find(&suspensions)
 

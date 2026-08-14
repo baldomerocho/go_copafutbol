@@ -36,12 +36,19 @@ func (h *UserHandler) GetAll(c echo.Context) error {
 		query = query.Where("role = ?", filterRole)
 	}
 
-	var users []models.User
-	if err := query.Find(&users).Error; err != nil {
+	paging := pagingFrom(c)
+	query, meta, err := applyPaging(query, &models.User{}, paging)
+	if err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch users", nil))
 	}
 
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToUserResponseList(users), "Users fetched successfully", nil))
+	var users []models.User
+	if err := query.Order("name asc").Find(&users).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch users", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToUserResponseList(users),
+		"Users fetched successfully", finishPaging(meta, paging, len(users))))
 }
 
 // GetByID godoc

@@ -16,6 +16,7 @@ import (
 // The demo championship lives in internal/seeder, which depends on this package;
 // main.go runs it after this one.
 func Seed() {
+	Backfill()
 	seedAppSettings()
 	seedNotificationProviders()
 	seedCatalogs()
@@ -118,10 +119,28 @@ const catalogsJSON = `{
 	],
 	"match_event_types": [
 		{"id": "goal", "name": "Gol"},
+		{"id": "penalty_goal", "name": "Gol de penal"},
+		{"id": "own_goal", "name": "Autogol"},
+		{"id": "assist", "name": "Asistencia"},
 		{"id": "yellow_card", "name": "Tarjeta amarilla"},
 		{"id": "red_card", "name": "Tarjeta roja"},
 		{"id": "foul", "name": "Falta"},
 		{"id": "fine", "name": "Multa/Sanción"}
+	],
+	"knockout_tiebreaks": [
+		{"id": "away_goals", "name": "Goles de visitante"},
+		{"id": "extra_time", "name": "Tiempo extra"},
+		{"id": "penalties", "name": "Penales"},
+		{"id": "fair_play", "name": "Fair play"}
+	],
+	"team_divisions": [
+		{"id": "Primera", "name": "Primera"},
+		{"id": "Reserva", "name": "Reserva"},
+		{"id": "Sub-20", "name": "Sub-20"},
+		{"id": "Sub-17", "name": "Sub-17"},
+		{"id": "Sub-15", "name": "Sub-15"},
+		{"id": "Femenino", "name": "Femenino"},
+		{"id": "Veteranos", "name": "Veteranos"}
 	],
 	"tournament_types": [
 		{"id": "league", "name": "Liga"},
@@ -155,6 +174,12 @@ const catalogsJSON = `{
 		{"id": "midfielder", "name": "Centrocampista"},
 		{"id": "forward", "name": "Delantero"},
 		{"id": "substitute", "name": "Suplente"}
+	],
+	"player_positions": [
+		{"id": "goalkeeper", "name": "Portero"},
+		{"id": "defender", "name": "Defensa"},
+		{"id": "midfielder", "name": "Centrocampista"},
+		{"id": "forward", "name": "Delantero"}
 	],
 	"weekdays": [
 		{"id": "0", "name": "Domingo"},

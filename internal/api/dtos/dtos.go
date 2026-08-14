@@ -78,8 +78,13 @@ type TournamentRequest struct {
 	YellowSuspensionGames int  `json:"yellow_suspension_games" example:"1"`
 	RedSuspensionGames    int  `json:"red_suspension_games" example:"1"`
 
-	MinPlayersPerTeam int `json:"min_players_per_team" example:"7"`
-	MaxPlayersPerTeam int `json:"max_players_per_team" example:"25"`
+	MinPlayersPerTeam         int    `json:"min_players_per_team" example:"7"`
+	MaxPlayersPerTeam         int    `json:"max_players_per_team" example:"25"`
+	UniquePlayerPerTournament bool   `json:"unique_player_per_tournament" example:"true"`
+	RequirePlayerDocument     bool   `json:"require_player_document" example:"false"`
+	MinPlayerAge              int    `json:"min_player_age" example:"16"`
+	MaxPlayerAge              int    `json:"max_player_age" example:"40"`
+	KnockoutTiebreaks         string `json:"knockout_tiebreaks" example:"away_goals,extra_time,penalties"`
 
 	SchedulingDay        int `json:"scheduling_day" example:"0"`
 	SchedulingStartHour  int `json:"scheduling_start_hour" example:"9"`
@@ -130,8 +135,13 @@ type TournamentResponse struct {
 	YellowSuspensionGames int  `json:"yellow_suspension_games"`
 	RedSuspensionGames    int  `json:"red_suspension_games"`
 
-	MinPlayersPerTeam int `json:"min_players_per_team"`
-	MaxPlayersPerTeam int `json:"max_players_per_team"`
+	MinPlayersPerTeam         int    `json:"min_players_per_team"`
+	MaxPlayersPerTeam         int    `json:"max_players_per_team"`
+	UniquePlayerPerTournament bool   `json:"unique_player_per_tournament"`
+	RequirePlayerDocument     bool   `json:"require_player_document"`
+	MinPlayerAge              int    `json:"min_player_age"`
+	MaxPlayerAge              int    `json:"max_player_age"`
+	KnockoutTiebreaks         string `json:"knockout_tiebreaks"`
 
 	SchedulingDay        int `json:"scheduling_day"`
 	SchedulingStartHour  int `json:"scheduling_start_hour"`
@@ -156,37 +166,102 @@ type TournamentExtraPriceResponse struct {
 	Amount float64 `json:"amount" example:"25.50"`
 }
 
+// Club DTOs
+type ClubRequest struct {
+	Name      string `json:"name" example:"FC Universitario" validate:"required"`
+	ShortName string `json:"short_name" example:"FCU"`
+	LogoURL   string `json:"logo_url"`
+	Location  string `json:"location" example:"Zona 1"`
+	FoundedIn int    `json:"founded_in" example:"1998"`
+	ManagerID uint   `json:"manager_id" example:"1"`
+}
+
+type ClubResponse struct {
+	ID        uint           `json:"id" example:"1"`
+	Name      string         `json:"name" example:"FC Universitario"`
+	ShortName string         `json:"short_name" example:"FCU"`
+	LogoURL   string         `json:"logo_url"`
+	Location  string         `json:"location"`
+	FoundedIn int            `json:"founded_in"`
+	ManagerID uint           `json:"manager_id"`
+	Manager   *UserResponse  `json:"manager,omitempty"`
+	Teams     []TeamResponse `json:"teams,omitempty"`
+	TeamCount int            `json:"team_count"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
 // Team DTOs
 type TeamRequest struct {
-	Name         string `json:"name" example:"Real Madrid CF" validate:"required"`
+	Name         string `json:"name" example:"FC Universitario Primera"`
+	Division     string `json:"division" example:"Primera"`
+	ClubID       *uint  `json:"club_id,omitempty" example:"1"`
 	TournamentID *uint  `json:"tournament_id,omitempty" example:"1"`
-	ManagerID    uint   `json:"manager_id" example:"1" validate:"required"`
+	ManagerID    uint   `json:"manager_id" example:"1"`
 }
 
 type TeamResponse struct {
-	ID           uint             `json:"id" example:"1"`
-	Name         string           `json:"name" example:"Real Madrid CF"`
-	ManagerID    uint             `json:"manager_id" example:"1"`
-	TournamentID *uint            `json:"tournament_id,omitempty" example:"1"`
-	Manager      *UserResponse    `json:"manager,omitempty"`
-	CreatedAt    time.Time        `json:"created_at"`
-	UpdatedAt    time.Time        `json:"updated_at"`
-	Players      []PlayerResponse `json:"players"`
-	Tournament   SimpleRelation   `json:"tournament,omitempty"`
+	ID           uint                  `json:"id" example:"1"`
+	Name         string                `json:"name" example:"FC Universitario Primera"`
+	Division     string                `json:"division" example:"Primera"`
+	ClubID       *uint                 `json:"club_id,omitempty"`
+	Club         *SimpleRelation       `json:"club,omitempty"`
+	ManagerID    uint                  `json:"manager_id" example:"1"`
+	TournamentID *uint                 `json:"tournament_id,omitempty" example:"1"`
+	Manager      *UserResponse         `json:"manager,omitempty"`
+	Tournament   SimpleRelation        `json:"tournament,omitempty"`
+	Roster       []RosterEntryResponse `json:"roster"`
+	PlayerCount  int                   `json:"player_count"`
+	CreatedAt    time.Time             `json:"created_at"`
+	UpdatedAt    time.Time             `json:"updated_at"`
 }
 
-// Player DTOs
+// Player DTOs — a player is a person, independent of any squad.
 type PlayerRequest struct {
-	Name   string `json:"name" example:"Cristiano Ronaldo" validate:"required"`
-	Number int    `json:"number" example:"7"`
+	Name      string     `json:"name" example:"Cristiano Ronaldo" validate:"required"`
+	Document  string     `json:"document" example:"1234567890101"`
+	BirthDate *time.Time `json:"birth_date" example:"1998-03-14T00:00:00Z"`
+	Position  string     `json:"position" example:"forward"`
+	PhotoURL  string     `json:"photo_url"`
+	Phone     string     `json:"phone"`
 }
 
 type PlayerResponse struct {
-	ID        uint      `json:"id" example:"1"`
-	Name      string    `json:"name" example:"Cristiano Ronaldo"`
-	TeamID    uint      `json:"team_id" example:"1"`
-	Number    int       `json:"number" example:"7"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        uint       `json:"id" example:"1"`
+	Name      string     `json:"name" example:"Cristiano Ronaldo"`
+	Document  string     `json:"document" example:"1234567890101"`
+	BirthDate *time.Time `json:"birth_date"`
+	Age       int        `json:"age" example:"27"`
+	Position  string     `json:"position" example:"forward"`
+	PhotoURL  string     `json:"photo_url"`
+	Phone     string     `json:"phone"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+// RosterEntryRequest registers a player on a squad. Pass player_id for someone
+// already in the system, or the person's details to create and register them in
+// one call — the document is what decides whether they already exist.
+type RosterEntryRequest struct {
+	PlayerID  uint       `json:"player_id,omitempty" example:"1"`
+	Name      string     `json:"name" example:"Cristiano Ronaldo"`
+	Document  string     `json:"document" example:"1234567890101"`
+	BirthDate *time.Time `json:"birth_date"`
+	Phone     string     `json:"phone"`
+
+	Number    int    `json:"number" example:"7" validate:"required"`
+	Position  string `json:"position" example:"forward"`
+	IsCaptain bool   `json:"is_captain" example:"false"`
+}
+
+type RosterEntryResponse struct {
+	ID        uint           `json:"id"`
+	TeamID    uint           `json:"team_id"`
+	PlayerID  uint           `json:"player_id"`
+	Player    PlayerResponse `json:"player"`
+	Number    int            `json:"number" example:"7"`
+	Position  string         `json:"position" example:"forward"`
+	IsCaptain bool           `json:"is_captain"`
+	Active    bool           `json:"active"`
+	Suspended bool           `json:"suspended"`
 }
 
 // Payment DTOs
@@ -254,6 +329,13 @@ type MatchUpdateRequest struct {
 	Status             models.MatchStatus `json:"status" example:"live"`
 	HomeScore          *int               `json:"home_score" example:"1"`
 	AwayScore          *int               `json:"away_score" example:"0"`
+
+	// A shootout is recorded apart from the score so it decides who advances
+	// without polluting goals for and against in the standings.
+	WentToExtraTime *bool `json:"went_to_extra_time"`
+	WentToPenalties *bool `json:"went_to_penalties"`
+	HomePenalties   *int  `json:"home_penalties" example:"4"`
+	AwayPenalties   *int  `json:"away_penalties" example:"3"`
 }
 
 type MatchResponse struct {
@@ -275,7 +357,13 @@ type MatchResponse struct {
 	Status             models.MatchStatus `json:"status" example:"scheduled"`
 	HomeScore          int                `json:"home_score" example:"0"`
 	AwayScore          int                `json:"away_score" example:"0"`
-	CreatedAt          time.Time          `json:"created_at"`
+
+	WentToExtraTime bool `json:"went_to_extra_time"`
+	WentToPenalties bool `json:"went_to_penalties"`
+	HomePenalties   int  `json:"home_penalties" example:"4"`
+	AwayPenalties   int  `json:"away_penalties" example:"3"`
+
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type MatchDetailsResponse struct {
@@ -415,16 +503,37 @@ type SuspensionUpdateRequest struct {
 	IsActive      *bool `json:"is_active" example:"false"`
 }
 
-// Player Stats DTOs
+// Player Stats DTOs — the player leaderboard for a tournament.
 type PlayerStatsResponse struct {
+	Rank         int    `json:"rank"`
 	PlayerID     uint   `json:"player_id"`
 	PlayerName   string `json:"player_name"`
 	PlayerNumber int    `json:"player_number"`
+	Position     string `json:"position"`
 	TeamID       uint   `json:"team_id"`
 	TeamName     string `json:"team_name"`
-	Goals        int    `json:"goals"`
-	Yellows      int    `json:"yellows"`
-	Reds         int    `json:"reds"`
+
+	MatchesPlayed int `json:"matches_played"`
+	Goals         int `json:"goals"`
+	PenaltyGoals  int `json:"penalty_goals"`
+	OwnGoals      int `json:"own_goals"`
+	Assists       int `json:"assists"`
+	Yellows       int `json:"yellows"`
+	Reds          int `json:"reds"`
+	Fouls         int `json:"fouls"`
+
+	/// GoalsPerMatch is rounded to two decimals for display.
+	GoalsPerMatch float64 `json:"goals_per_match"`
+	Suspended     bool    `json:"suspended"`
+}
+
+// PlayerProfileResponse is one player's card: who they are, where they play and
+// what they have done in each tournament.
+type PlayerProfileResponse struct {
+	Player  PlayerResponse        `json:"player"`
+	Squads  []RosterEntryResponse `json:"squads"`
+	Records []PlayerStatsResponse `json:"records"`
+	Totals  PlayerStatsResponse   `json:"totals"`
 }
 
 type SettingRequest struct {

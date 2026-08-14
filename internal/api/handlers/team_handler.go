@@ -1,12 +1,17 @@
 package handlers
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
 	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
+	"github.com/baldomerocho/copafutbol/internal/services/roster"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 )
@@ -115,6 +120,13 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 				return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Required extra payment for '"+extra.Name+"' not approved or insufficient", nil))
 			}
 		}
+	}
+
+	// A squad short of the minimum cannot be fielded, so it cannot be enrolled.
+	if enough, count := roster.MeetsMinimum(team.ID, tournament); !enough {
+		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil,
+			fmt.Sprintf("The squad has %d registered players and the tournament requires %d",
+				count, tournament.MinPlayersPerTeam), nil))
 	}
 
 	var enrolledCount int64
@@ -231,18 +243,20 @@ func (h *TeamHandler) GetMonitoring(c echo.Context) error {
 }
 
 // AddPlayer godoc
-// @Summary Add a player to a team
-// @Description Add a new player to a managed team
-// @Tags teams
+// @Summary Register a player on a squad
+// @Description Put a player on the squad's roster. Pass player_id for someone already
+// @Description in the system, or their details to create and register them in one call —
+// @Description the identity document decides whether the person already exists.
+// @Tags rosters
 // @Accept  json
 // @Produce  json
 // @Param id path int true "Team ID"
-// @Param player body dtos.PlayerRequest true "Player data"
-// @Success 201 {object} dtos.BaseResponse[dtos.PlayerResponse]
+// @Param player body dtos.RosterEntryRequest true "Roster entry"
+// @Success 201 {object} dtos.BaseResponse[dtos.RosterEntryResponse]
 // @Security Bearer
 // @Router /manager/teams/{id}/players [post]
 func (h *TeamHandler) AddPlayer(c echo.Context) error {
-	req := new(dtos.PlayerRequest)
+	req := new(dtos.RosterEntryRequest)
 	if err := c.Bind(req); err != nil {
 		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
@@ -252,37 +266,41 @@ func (h *TeamHandler) AddPlayer(c echo.Context) error {
 		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
 	}
 
-	if req.Number != 0 {
-		var taken int64
-		db.DB.Model(&models.Player{}).Where("team_id = ? AND number = ?", team.ID, req.Number).Count(&taken)
-		if taken > 0 {
-			return c.JSON(http.StatusConflict, dtos.NewResponse[interface{}](nil, "Another player on this team already wears that number", nil))
+	player, err := resolvePlayer(*req)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, err.Error(), nil))
+	}
+
+	entry, err := roster.Register(team, tournamentOf(team), roster.Entry{
+		PlayerID:  player.ID,
+		Number:    req.Number,
+		Position:  req.Position,
+		IsCaptain: req.IsCaptain,
+	})
+	if err != nil {
+		if roster.IsRejection(err) {
+			return c.JSON(http.StatusConflict, dtos.NewResponse[interface{}](nil, err.Error(), nil))
 		}
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not register the player", nil))
 	}
 
-	player := mappers.ToPlayerModel(*req)
-	player.TeamID = team.ID
-	if err := db.DB.Create(&player).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not add player", nil))
-	}
-
-	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToPlayerResponse(player), "Player added successfully", nil))
+	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToRosterResponse(entry), "Player registered successfully", nil))
 }
 
 // UpdatePlayer godoc
-// @Summary Update a player
-// @Description Update name or shirt number of a player on a managed team
-// @Tags teams
+// @Summary Update a roster entry
+// @Description Change a registered player's shirt number, position or captaincy
+// @Tags rosters
 // @Accept  json
 // @Produce  json
 // @Param id path int true "Team ID"
 // @Param player_id path int true "Player ID"
-// @Param player body dtos.PlayerRequest true "Player data"
-// @Success 200 {object} dtos.BaseResponse[dtos.PlayerResponse]
+// @Param player body dtos.RosterEntryRequest true "Roster entry"
+// @Success 200 {object} dtos.BaseResponse[dtos.RosterEntryResponse]
 // @Security Bearer
 // @Router /manager/teams/{id}/players/{player_id} [put]
 func (h *TeamHandler) UpdatePlayer(c echo.Context) error {
-	req := new(dtos.PlayerRequest)
+	req := new(dtos.RosterEntryRequest)
 	if err := c.Bind(req); err != nil {
 		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid request", nil))
 	}
@@ -292,49 +310,144 @@ func (h *TeamHandler) UpdatePlayer(c echo.Context) error {
 		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
 	}
 
-	var player models.Player
-	if err := db.DB.Where("id = ? AND team_id = ?", c.Param("player_id"), team.ID).First(&player).Error; err != nil {
-		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Player not found in this team", nil))
+	playerID, err := strconv.ParseUint(c.Param("player_id"), 10, 64)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid player id", nil))
 	}
 
-	if req.Number != 0 && req.Number != player.Number {
-		var taken int64
-		db.DB.Model(&models.Player{}).
-			Where("team_id = ? AND number = ? AND id <> ?", team.ID, req.Number, player.ID).
-			Count(&taken)
-		if taken > 0 {
-			return c.JSON(http.StatusConflict, dtos.NewResponse[interface{}](nil, "Another player on this team already wears that number", nil))
+	// The person's own details — name, document, birth date — are edited here too,
+	// so a delegate can correct a typo without a second screen.
+	if req.Name != "" || req.Document != "" || req.BirthDate != nil || req.Phone != "" {
+		var player models.Player
+		if err := db.DB.First(&player, playerID).Error; err == nil {
+			if req.Name != "" {
+				player.Name = req.Name
+			}
+			if doc := strings.TrimSpace(req.Document); doc != "" {
+				player.Document = &doc
+			}
+			if req.BirthDate != nil {
+				player.BirthDate = req.BirthDate
+			}
+			if req.Phone != "" {
+				player.Phone = req.Phone
+			}
+			if err := db.DB.Save(&player).Error; err != nil {
+				return c.JSON(http.StatusConflict, dtos.NewResponse[interface{}](nil,
+					"Could not save the player — the identity document may already belong to someone else", nil))
+			}
 		}
 	}
 
-	if req.Name != "" {
-		player.Name = req.Name
-	}
-	if req.Number != 0 {
-		player.Number = req.Number
+	entry, err := roster.Update(team.ID, uint(playerID), roster.Entry{
+		Number:    req.Number,
+		Position:  req.Position,
+		IsCaptain: req.IsCaptain,
+	})
+	if err != nil {
+		if roster.IsRejection(err) {
+			return c.JSON(http.StatusConflict, dtos.NewResponse[interface{}](nil, err.Error(), nil))
+		}
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not update the roster entry", nil))
 	}
 
-	if err := db.DB.Save(&player).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not update player", nil))
-	}
-
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPlayerResponse(player), "Player updated successfully", nil))
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToRosterResponse(entry), "Roster entry updated successfully", nil))
 }
 
 // GetPlayers godoc
-// @Summary Get players of a team
-// @Description List all players of a specific team
-// @Tags teams
+// @Summary Get a squad's roster
+// @Description Registered players of a squad, ordered by shirt number
+// @Tags rosters
 // @Produce  json
 // @Param id path int true "Team ID"
-// @Success 200 {object} dtos.BaseResponse[[]dtos.PlayerResponse]
+// @Success 200 {object} dtos.BaseResponse[[]dtos.RosterEntryResponse]
 // @Router /public/teams/{id}/players [get]
 func (h *TeamHandler) GetPlayers(c echo.Context) error {
-	var players []models.Player
-	if err := db.DB.Where("team_id = ?", c.Param("id")).Order("number asc").Find(&players).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch players", nil))
+	teamID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid team id", nil))
 	}
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPlayerResponseList(players), "Players fetched successfully", nil))
+
+	entries, err := roster.Of(uint(teamID))
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch the roster", nil))
+	}
+
+	response := mappers.ToRosterResponseList(entries)
+	markSuspended(response)
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(response, "Roster fetched successfully", nil))
+}
+
+// resolvePlayer finds the person the request refers to, creating them when the
+// caller supplied details instead of an id. Matching on the document is what
+// keeps one human from ending up as two records.
+func resolvePlayer(req dtos.RosterEntryRequest) (models.Player, error) {
+	if req.PlayerID != 0 {
+		var player models.Player
+		if err := db.DB.First(&player, req.PlayerID).Error; err != nil {
+			return models.Player{}, errors.New("That player does not exist")
+		}
+		return player, nil
+	}
+
+	if existing, found := roster.FindByDocument(req.Document); found {
+		return existing, nil
+	}
+
+	if strings.TrimSpace(req.Name) == "" {
+		return models.Player{}, errors.New("A player id or a name is required")
+	}
+
+	player := mappers.ToPlayerModel(dtos.PlayerRequest{
+		Name:      req.Name,
+		Document:  req.Document,
+		BirthDate: req.BirthDate,
+		Position:  req.Position,
+		Phone:     req.Phone,
+	})
+	if err := db.DB.Create(&player).Error; err != nil {
+		return models.Player{}, errors.New("Could not create the player — the identity document may already be registered")
+	}
+	return player, nil
+}
+
+// tournamentOf loads the competition a squad is enrolled in, or a zero value when
+// it is not enrolled yet — in which case only squad-local rules apply.
+func tournamentOf(team models.Team) models.Tournament {
+	if team.TournamentID == nil {
+		return models.Tournament{}
+	}
+
+	var tournament models.Tournament
+	db.DB.First(&tournament, *team.TournamentID)
+	return tournament
+}
+
+// markSuspended flags roster entries whose player is serving a sanction, so the
+// squad list shows who cannot be fielded.
+func markSuspended(entries []dtos.RosterEntryResponse) {
+	if len(entries) == 0 {
+		return
+	}
+
+	ids := make([]uint, len(entries))
+	for i, e := range entries {
+		ids[i] = e.PlayerID
+	}
+
+	var suspended []uint
+	db.DB.Model(&models.Suspension{}).
+		Where("is_active = ? AND player_id IN ?", true, ids).
+		Pluck("player_id", &suspended)
+
+	active := make(map[uint]bool, len(suspended))
+	for _, id := range suspended {
+		active[id] = true
+	}
+	for i := range entries {
+		entries[i].Suspended = active[entries[i].PlayerID]
+	}
 }
 
 // GetPublicTeams godoc
@@ -347,7 +460,7 @@ func (h *TeamHandler) GetPlayers(c echo.Context) error {
 // @Router /public/tournaments/{id}/teams [get]
 func (h *TeamHandler) GetPublicTeams(c echo.Context) error {
 	var teams []models.Team
-	if err := db.DB.Preload("Players").
+	if err := db.DB.Preload("Roster").Preload("Roster.Player").
 		Where("tournament_id = ?", c.Param("id")).
 		Order("name asc").Find(&teams).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch teams", nil))
@@ -365,7 +478,7 @@ func (h *TeamHandler) GetPublicTeams(c echo.Context) error {
 // @Router /public/teams/{id} [get]
 func (h *TeamHandler) GetPublicByID(c echo.Context) error {
 	var team models.Team
-	if err := db.DB.Preload("Tournament").Preload("Players").First(&team, c.Param("id")).Error; err != nil {
+	if err := db.DB.Preload("Tournament").Preload("Roster").Preload("Roster.Player").First(&team, c.Param("id")).Error; err != nil {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
 	}
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponse(team), "Team fetched successfully", nil))
@@ -382,7 +495,7 @@ func (h *TeamHandler) GetPublicByID(c echo.Context) error {
 // @Security Bearer
 // @Router /manager/teams [get]
 func (h *TeamHandler) GetAll(c echo.Context) error {
-	query := db.DB.Preload("Manager").Preload("Tournament").Preload("Players")
+	query := db.DB.Preload("Manager").Preload("Club").Preload("Tournament").Preload("Roster").Preload("Roster.Player")
 
 	if tournamentID := c.QueryParam("tournament_id"); tournamentID != "" {
 		query = query.Where("tournament_id = ?", tournamentID)
@@ -391,12 +504,19 @@ func (h *TeamHandler) GetAll(c echo.Context) error {
 		query = query.Where("tournament_id IS NULL")
 	}
 
-	var teams []models.Team
-	if err := scopeToOwnedTeams(c, query).Order("name asc").Find(&teams).Error; err != nil {
+	paging := pagingFrom(c)
+	scoped, meta, err := applyPaging(scopeToOwnedTeams(c, query), &models.Team{}, paging)
+	if err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch teams", nil))
 	}
 
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponseList(teams), "Teams fetched successfully", nil))
+	var teams []models.Team
+	if err := scoped.Order("name asc").Find(&teams).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch teams", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponseList(teams),
+		"Teams fetched successfully", finishPaging(meta, paging, len(teams))))
 }
 
 // GetByID godoc
@@ -410,7 +530,7 @@ func (h *TeamHandler) GetAll(c echo.Context) error {
 // @Router /manager/teams/{id} [get]
 func (h *TeamHandler) GetByID(c echo.Context) error {
 	var team models.Team
-	query := db.DB.Preload("Manager").Preload("Tournament").Preload("Players").Where("id = ?", c.Param("id"))
+	query := db.DB.Preload("Manager").Preload("Club").Preload("Tournament").Preload("Roster").Preload("Roster.Player").Where("id = ?", c.Param("id"))
 
 	if err := scopeToOwnedTeams(c, query).First(&team).Error; err != nil {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
@@ -453,7 +573,7 @@ func (h *TeamHandler) Update(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not update team", nil))
 	}
 
-	db.DB.Preload("Manager").Preload("Tournament").Preload("Players").First(&team, team.ID)
+	db.DB.Preload("Manager").Preload("Club").Preload("Tournament").Preload("Roster").Preload("Roster.Player").First(&team, team.ID)
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponse(team), "Team updated successfully", nil))
 }
@@ -511,14 +631,18 @@ func (h *TeamHandler) RemovePlayer(c echo.Context) error {
 		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "You don't have permission to manage this team", nil))
 	}
 
-	var player models.Player
-	if err := db.DB.Where("id = ? AND team_id = ?", c.Param("player_id"), team.ID).First(&player).Error; err != nil {
-		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Player not found in this team", nil))
+	playerID, err := strconv.ParseUint(c.Param("player_id"), 10, 64)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "Invalid player id", nil))
 	}
 
-	if err := db.DB.Delete(&player).Error; err != nil {
-		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not remove player", nil))
+	// The person stays in the system; only their registration with this squad goes.
+	if err := roster.Remove(team.ID, uint(playerID)); err != nil {
+		if roster.IsRejection(err) {
+			return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, err.Error(), nil))
+		}
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not remove the player", nil))
 	}
 
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPlayerResponse(player), "Player removed successfully", nil))
+	return c.JSON(http.StatusOK, dtos.NewResponse("OK", "Player removed from the squad", nil))
 }

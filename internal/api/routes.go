@@ -42,6 +42,8 @@ func RegisterRoutes(e *echo.Echo) {
 	userHandler := &handlers.UserHandler{}
 	dashboardHandler := &handlers.DashboardHandler{}
 	suspensionHandler := &handlers.SuspensionHandler{}
+	clubHandler := &handlers.ClubHandler{}
+	playerHandler := &handlers.PlayerHandler{}
 
 	e.GET("/swagger/*", echoSwagger.WrapHandler)
 	e.GET("/health", handlers.Health)
@@ -64,6 +66,9 @@ func RegisterRoutes(e *echo.Echo) {
 		public.GET("/tournaments/:id/bracket", matchHandler.GetBracket)
 		public.GET("/matches", matchHandler.GetAll)
 		public.GET("/matches/:id", matchHandler.GetByID)
+		public.GET("/clubs/:id", clubHandler.GetByID)
+		public.GET("/players/:id", playerHandler.GetByID)
+		public.GET("/players/:id/profile", playerHandler.Profile)
 		public.GET("/teams/:id", teamHandler.GetPublicByID)
 		public.GET("/teams/:id/players", teamHandler.GetPlayers)
 		public.GET("/fields", fieldHandler.GetAll)
@@ -99,7 +104,19 @@ func RegisterRoutes(e *echo.Echo) {
 	staff.GET("/dashboard", dashboardHandler.GetStaffStats)
 	admin.GET("/dashboard", dashboardHandler.GetAdminStats)
 
-	// --- Teams and players ---
+	// --- Clubs ---
+	everyone.GET("/clubs", clubHandler.GetAll)
+	everyone.POST("/clubs", clubHandler.Create)
+	everyone.GET("/clubs/:id", clubHandler.GetByID)
+	everyone.PUT("/clubs/:id", clubHandler.Update)
+	everyone.DELETE("/clubs/:id", clubHandler.Delete)
+
+	// --- Players (people, independent of any squad) ---
+	everyone.GET("/players", playerHandler.Search)
+	everyone.GET("/players/:id", playerHandler.GetByID)
+	everyone.PUT("/players/:id", playerHandler.Update)
+
+	// --- Teams and rosters ---
 	everyone.GET("/teams", teamHandler.GetAll)
 	everyone.POST("/teams", teamHandler.Create)
 	everyone.GET("/teams/:id", teamHandler.GetByID)

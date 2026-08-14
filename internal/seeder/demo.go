@@ -198,35 +198,98 @@ func createTournament() models.Tournament {
 	return tournament
 }
 
+// createTeams gives each club a first division enrolled in the tournament, plus a
+// reserve squad that stays unenrolled — so the demo shows a club fielding more
+// than one team, which is what the model is for.
 func createTeams(tournament models.Tournament, rng *rand.Rand) []models.Team {
 	teams := make([]models.Team, 0, len(demoRosters))
+	positions := []string{"goalkeeper", "defender", "defender", "defender", "midfielder",
+		"midfielder", "midfielder", "forward", "forward", "forward", "midfielder"}
 
-	for _, roster := range demoRosters {
-		manager := ensureUser(roster.manager, managerEmail(roster.manager), models.RoleManager)
+	for _, squad := range demoRosters {
+		manager := ensureUser(squad.manager, managerEmail(squad.manager), models.RoleManager)
+
+		club := models.Club{
+			Name:      squad.name,
+			ShortName: initials(squad.name),
+			Location:  "Complejo Deportivo Municipal",
+			FoundedIn: 1980 + rng.Intn(40),
+			ManagerID: manager.ID,
+		}
+		db.DB.Create(&club)
 
 		team := models.Team{
-			Name:         roster.name,
+			ClubID:       &club.ID,
+			Name:         squad.name + " Primera",
+			Division:     "Primera",
 			ManagerID:    manager.ID,
 			TournamentID: &tournament.ID,
 		}
 		db.DB.Create(&team)
 
-		numbers := rng.Perm(30)
-		players := make([]models.Player, len(roster.players))
-		for i, name := range roster.players {
-			players[i] = models.Player{
-				Name:   name,
-				TeamID: team.ID,
-				Number: numbers[i] + 1,
-			}
+		// A reserve squad with no tournament, to show a club with two divisions.
+		reserve := models.Team{
+			ClubID:    &club.ID,
+			Name:      squad.name + " Reserva",
+			Division:  "Reserva",
+			ManagerID: manager.ID,
 		}
-		db.DB.Create(&players)
+		db.DB.Create(&reserve)
 
-		team.Players = players
+		numbers := rng.Perm(30)
+		entries := make([]models.TeamPlayer, len(squad.players))
+		for i, name := range squad.players {
+			player := models.Player{
+				Name:      name,
+				Document:  documentFor(rng),
+				BirthDate: birthDate(rng),
+				Position:  positions[i%len(positions)],
+			}
+			db.DB.Create(&player)
+
+			entries[i] = models.TeamPlayer{
+				TeamID:    team.ID,
+				PlayerID:  player.ID,
+				Number:    numbers[i] + 1,
+				Position:  player.Position,
+				IsCaptain: i == 0,
+				Active:    true,
+			}
+			entries[i].Player = player
+		}
+		db.DB.Create(&entries)
+
+		team.Roster = entries
+		team.Club = &club
 		teams = append(teams, team)
 	}
 
 	return teams
+}
+
+// initials builds a short club code from its name: "Deportivo Central" -> "DC".
+func initials(name string) string {
+	var out strings.Builder
+	for _, word := range strings.Fields(name) {
+		r := []rune(word)
+		if len(r) > 0 {
+			out.WriteString(strings.ToUpper(string(r[0])))
+		}
+	}
+	return out.String()
+}
+
+// documentFor invents a Guatemalan-shaped 13-digit national ID.
+func documentFor(rng *rand.Rand) *string {
+	doc := fmt.Sprintf("%04d%05d%04d", rng.Intn(9000)+1000, rng.Intn(90000)+10000, rng.Intn(9000)+1000)
+	return &doc
+}
+
+// birthDate spreads players between 18 and 38 years old.
+func birthDate(rng *rand.Rand) *time.Time {
+	years := 18 + rng.Intn(21)
+	born := time.Now().AddDate(-years, -rng.Intn(12), -rng.Intn(28))
+	return &born
 }
 
 func createGroups(tournament models.Tournament, teams []models.Team) []models.TournamentGroup {
@@ -274,6 +337,12 @@ func playEarlyRounds(tournament models.Tournament, matches []models.Match, rng *
 		awayGoals := weightedGoals(rng)
 
 		err := db.DB.Transaction(func(tx *gorm.DB) error {
+			// A played match has a team sheet; without one nobody has any
+			// appearances and every per-match average reads as zero.
+			if err := fieldLineups(tx, match, rng); err != nil {
+				return err
+			}
+
 			events := buildMatchEvents(tx, match, homeGoals, awayGoals, rng)
 			if len(events) > 0 {
 				if err := tx.Create(&events).Error; err != nil {
@@ -295,6 +364,38 @@ func playEarlyRounds(tournament models.Tournament, matches []models.Match, rng *
 
 		applyDemoSuspensions(tournament, *match)
 	}
+}
+
+// fieldLineups puts both squads on the team sheet: the first eight registered
+// players start and the rest sit on the bench.
+func fieldLineups(tx *gorm.DB, match *models.Match, rng *rand.Rand) error {
+	const starters = 8
+
+	for _, teamID := range []uint{match.HomeTeamID, match.AwayTeamID} {
+		var entries []models.TeamPlayer
+		tx.Where("team_id = ?", teamID).Order("number asc").Find(&entries)
+		if len(entries) == 0 {
+			continue
+		}
+
+		// Rotate who starts so appearances are not always the same eight names.
+		rng.Shuffle(len(entries), func(i, j int) { entries[i], entries[j] = entries[j], entries[i] })
+
+		lineups := make([]models.MatchLineup, len(entries))
+		for i, entry := range entries {
+			lineups[i] = models.MatchLineup{
+				MatchID:  match.ID,
+				TeamID:   teamID,
+				PlayerID: entry.PlayerID,
+				Position: entry.Position,
+				Starter:  i < starters,
+			}
+		}
+		if err := tx.Create(&lineups).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // weightedGoals produces a realistic scoreline rather than a uniform one.
@@ -323,7 +424,8 @@ func buildMatchEvents(tx *gorm.DB, match *models.Match, homeGoals, awayGoals int
 		goals  int
 	}{{match.HomeTeamID, homeGoals}, {match.AwayTeamID, awayGoals}} {
 		var players []models.Player
-		tx.Where("team_id = ?", side.teamID).Find(&players)
+		tx.Joins("JOIN team_players tp ON tp.player_id = players.id AND tp.deleted_at IS NULL").
+			Where("tp.team_id = ?", side.teamID).Find(&players)
 		if len(players) == 0 {
 			continue
 		}

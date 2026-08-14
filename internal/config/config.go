@@ -15,6 +15,9 @@ type Config struct {
 	DBName    string `mapstructure:"DB_NAME"`
 	JWTSecret string `mapstructure:"JWT_SECRET"`
 
+	// RedisURL turns the cache into a shared one. Empty keeps it in-process.
+	RedisURL string `mapstructure:"REDIS_URL"`
+
 	// SeedAdmin creates the bootstrap administrator when no admin exists yet.
 	SeedAdminEmail    string `mapstructure:"SEED_ADMIN_EMAIL"`
 	SeedAdminPassword string `mapstructure:"SEED_ADMIN_PASSWORD"`
@@ -35,6 +38,7 @@ func LoadConfig() {
 	viper.SetDefault("SEED_ADMIN_EMAIL", "admin@copafutbol.local")
 	viper.SetDefault("SEED_ADMIN_PASSWORD", "admin123")
 	viper.SetDefault("SEED_DEMO", false)
+	viper.SetDefault("REDIS_URL", "")
 
 	viper.SetConfigFile(".env")
 	viper.AutomaticEnv()

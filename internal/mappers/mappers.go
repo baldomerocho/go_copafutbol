@@ -2,6 +2,7 @@ package mappers
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/models"
@@ -59,8 +60,14 @@ func ApplyTournamentRequest(t *models.Tournament, req dtos.TournamentRequest) {
 	t.YellowSuspensionGames = defaultInt(req.YellowSuspensionGames, 1)
 	t.RedSuspensionGames = defaultInt(req.RedSuspensionGames, 1)
 
+	t.KnockoutTiebreaks = req.KnockoutTiebreaks
+
 	t.MinPlayersPerTeam = defaultInt(req.MinPlayersPerTeam, 7)
 	t.MaxPlayersPerTeam = defaultInt(req.MaxPlayersPerTeam, 25)
+	t.UniquePlayerPerTournament = req.UniquePlayerPerTournament
+	t.RequirePlayerDocument = req.RequirePlayerDocument
+	t.MinPlayerAge = req.MinPlayerAge
+	t.MaxPlayerAge = req.MaxPlayerAge
 
 	t.SchedulingDay = req.SchedulingDay
 	t.SchedulingStartHour = defaultInt(req.SchedulingStartHour, 9)
@@ -142,8 +149,14 @@ func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse 
 		YellowSuspensionGames: tournament.YellowSuspensionGames,
 		RedSuspensionGames:    tournament.RedSuspensionGames,
 
-		MinPlayersPerTeam: tournament.MinPlayersPerTeam,
-		MaxPlayersPerTeam: tournament.MaxPlayersPerTeam,
+		KnockoutTiebreaks: tournament.KnockoutTiebreaks,
+
+		MinPlayersPerTeam:         tournament.MinPlayersPerTeam,
+		MaxPlayersPerTeam:         tournament.MaxPlayersPerTeam,
+		UniquePlayerPerTournament: tournament.UniquePlayerPerTournament,
+		RequirePlayerDocument:     tournament.RequirePlayerDocument,
+		MinPlayerAge:              tournament.MinPlayerAge,
+		MaxPlayerAge:              tournament.MaxPlayerAge,
 
 		SchedulingDay:        tournament.SchedulingDay,
 		SchedulingStartHour:  tournament.SchedulingStartHour,
@@ -171,10 +184,54 @@ func ToTournamentResponseList(tournaments []models.Tournament) []dtos.Tournament
 	return res
 }
 
+// Club Mappers
+func ToClubModel(req dtos.ClubRequest) models.Club {
+	return models.Club{
+		Name:      req.Name,
+		ShortName: req.ShortName,
+		LogoURL:   req.LogoURL,
+		Location:  req.Location,
+		FoundedIn: req.FoundedIn,
+		ManagerID: req.ManagerID,
+	}
+}
+
+func ToClubResponse(club models.Club) dtos.ClubResponse {
+	var manager *dtos.UserResponse
+	if club.Manager.ID != 0 {
+		m := ToUserResponse(club.Manager)
+		manager = &m
+	}
+
+	return dtos.ClubResponse{
+		ID:        club.ID,
+		Name:      club.Name,
+		ShortName: club.ShortName,
+		LogoURL:   club.LogoURL,
+		Location:  club.Location,
+		FoundedIn: club.FoundedIn,
+		ManagerID: club.ManagerID,
+		Manager:   manager,
+		Teams:     ToTeamResponseList(club.Teams),
+		TeamCount: len(club.Teams),
+		CreatedAt: club.CreatedAt,
+	}
+}
+
+func ToClubResponseList(clubs []models.Club) []dtos.ClubResponse {
+	res := make([]dtos.ClubResponse, len(clubs))
+	for i, c := range clubs {
+		res[i] = ToClubResponse(c)
+	}
+	return res
+}
+
 // Team Mappers
 func ToTeamModel(req dtos.TeamRequest) models.Team {
 	return models.Team{
 		Name:         req.Name,
+		Division:     req.Division,
+		ClubID:       req.ClubID,
 		ManagerID:    req.ManagerID,
 		TournamentID: req.TournamentID,
 	}
@@ -193,16 +250,26 @@ func ToTeamResponse(team models.Team) dtos.TeamResponse {
 		m := ToUserResponse(team.Manager)
 		manager = &m
 	}
+
+	var club *dtos.SimpleRelation
+	if team.Club != nil && team.Club.ID != 0 {
+		club = &dtos.SimpleRelation{ID: team.Club.ID, Name: team.Club.Name}
+	}
+
 	return dtos.TeamResponse{
 		ID:           team.ID,
 		Name:         team.Name,
+		Division:     team.Division,
+		ClubID:       team.ClubID,
+		Club:         club,
 		ManagerID:    team.ManagerID,
 		TournamentID: team.TournamentID,
 		Manager:      manager,
+		Tournament:   ToSimpleRelation(team.Tournament),
+		Roster:       ToRosterResponseList(team.Roster),
+		PlayerCount:  len(team.Roster),
 		CreatedAt:    team.CreatedAt,
 		UpdatedAt:    team.UpdatedAt,
-		Players:      ToPlayerResponseList(team.Players),
-		Tournament:   ToSimpleRelation(team.Tournament),
 	}
 }
 
@@ -216,18 +283,36 @@ func ToTeamResponseList(teams []models.Team) []dtos.TeamResponse {
 
 // Player Mappers
 func ToPlayerModel(req dtos.PlayerRequest) models.Player {
-	return models.Player{
-		Name:   req.Name,
-		Number: req.Number,
+	player := models.Player{
+		Name:      req.Name,
+		BirthDate: req.BirthDate,
+		Position:  req.Position,
+		PhotoURL:  req.PhotoURL,
+		Phone:     req.Phone,
 	}
+	// An empty document must stay NULL: Postgres allows many NULLs in a unique
+	// index but only one empty string, so storing "" would collide.
+	if doc := strings.TrimSpace(req.Document); doc != "" {
+		player.Document = &doc
+	}
+	return player
 }
 
 func ToPlayerResponse(player models.Player) dtos.PlayerResponse {
+	document := ""
+	if player.Document != nil {
+		document = *player.Document
+	}
+
 	return dtos.PlayerResponse{
 		ID:        player.ID,
 		Name:      player.Name,
-		TeamID:    player.TeamID,
-		Number:    player.Number,
+		Document:  document,
+		BirthDate: player.BirthDate,
+		Age:       player.Age(),
+		Position:  player.Position,
+		PhotoURL:  player.PhotoURL,
+		Phone:     player.Phone,
 		CreatedAt: player.CreatedAt,
 	}
 }
@@ -236,6 +321,28 @@ func ToPlayerResponseList(players []models.Player) []dtos.PlayerResponse {
 	res := make([]dtos.PlayerResponse, len(players))
 	for i, p := range players {
 		res[i] = ToPlayerResponse(p)
+	}
+	return res
+}
+
+// Roster Mappers
+func ToRosterResponse(entry models.TeamPlayer) dtos.RosterEntryResponse {
+	return dtos.RosterEntryResponse{
+		ID:        entry.ID,
+		TeamID:    entry.TeamID,
+		PlayerID:  entry.PlayerID,
+		Player:    ToPlayerResponse(entry.Player),
+		Number:    entry.Number,
+		Position:  entry.Position,
+		IsCaptain: entry.IsCaptain,
+		Active:    entry.Active,
+	}
+}
+
+func ToRosterResponseList(entries []models.TeamPlayer) []dtos.RosterEntryResponse {
+	res := make([]dtos.RosterEntryResponse, len(entries))
+	for i, e := range entries {
+		res[i] = ToRosterResponse(e)
 	}
 	return res
 }
@@ -397,6 +504,10 @@ func ToMatchResponse(match models.Match) dtos.MatchResponse {
 		GroupName:          groupName,
 		Stage:              string(match.Stage),
 		Round:              match.Round,
+		WentToExtraTime:    match.WentToExtraTime,
+		WentToPenalties:    match.WentToPenalties,
+		HomePenalties:      match.HomePenalties,
+		AwayPenalties:      match.AwayPenalties,
 		EstimatedStartTime: match.EstimatedStartTime,
 		ActualStartTime:    match.ActualStartTime,
 		ExtraMinutes:       match.ExtraMinutes,

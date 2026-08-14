@@ -112,18 +112,30 @@ for name in ["Alfa", "Bravo", "Charlie", "Delta"]:
     team_ids.append((payload.get("data") or {}).get("id"))
 check("4 equipos creados", all(team_ids), str(team_ids))
 
-status, payload = call("POST", f"/admin/teams/{team_ids[0]}/players", {"name": "Goleador Uno", "number": 9}, expect=201)
-player_id = (payload.get("data") or {}).get("id")
-check("agregar jugador", bool(player_id))
+status, payload = call("POST", f"/admin/teams/{team_ids[0]}/players",
+                       {"name": "Goleador Uno", "document": "1111222233330", "number": 9}, expect=201)
+# La respuesta es la inscripción: su id es el de la ficha, la persona va en player_id.
+player_id = (payload.get("data") or {}).get("player_id")
+check("registrar jugador en la plantilla", bool(player_id))
 
-status, payload = call("POST", f"/admin/teams/{team_ids[0]}/players", {"name": "Repetido", "number": 9})
+status, payload = call("POST", f"/admin/teams/{team_ids[0]}/players",
+                       {"name": "Repetido", "document": "1111222233331", "number": 9})
 check("rechaza dorsal duplicado", status == 409, f"status={status}")
 
-status, payload = call("PUT", f"/admin/teams/{team_ids[0]}/players/{player_id}", {"name": "Goleador Uno", "number": 10}, expect=200)
-check("editar jugador", (payload.get("data") or {}).get("number") == 10)
+status, payload = call("PUT", f"/admin/teams/{team_ids[0]}/players/{player_id}",
+                       {"name": "Goleador Uno", "number": 10}, expect=200)
+check("editar la ficha de plantilla", (payload.get("data") or {}).get("number") == 10)
 
-status, payload = call("POST", f"/admin/teams/{team_ids[1]}/players", {"name": "Rival Uno", "number": 7}, expect=201)
-rival_player = (payload.get("data") or {}).get("id")
+status, payload = call("POST", f"/admin/teams/{team_ids[2]}/players",
+                       {"player_id": player_id, "number": 9})
+check("un jugador no puede estar en dos equipos del torneo", status == 409, payload.get("message"))
+
+status, payload = call("GET", "/admin/players?document=1111222233330")
+check("búsqueda por documento", len(payload.get("data") or []) == 1)
+
+status, payload = call("POST", f"/admin/teams/{team_ids[1]}/players",
+                       {"name": "Rival Uno", "document": "1111222233332", "number": 7}, expect=201)
+rival_player = (payload.get("data") or {}).get("player_id")
 
 # --- Grupos ---
 print("\nGrupos")
