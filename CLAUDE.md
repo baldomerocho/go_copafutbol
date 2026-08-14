@@ -23,13 +23,13 @@ go run ./cmd/seed -admin                         # create/reset the administrato
 go run ./cmd/seed -demo                          # load the example championship (only if the DB has no tournaments)
 go run ./cmd/seed -reset -demo -force            # wipe competition data and reload it; users and settings survive
 
-python3 scripts/smoke.py                         # end-to-end API check against localhost:8023
+python3 scripts/smoke.py                         # end-to-end API check against localhost:8022
 python3 scripts/smoke.py https://app-dev-clubfutbol.server.gt
 ```
 
 `air`, `swag` and `golangci-lint` are installed in `~/go/bin`. Swagger UI is at `/swagger/index.html`; `/health` reports API and database status.
 
-Config comes from `.env` via viper (`internal/config`), with defaults for every key so the app boots without it: `PORT`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`, `JWT_SECRET`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_DEMO`. `.env` is gitignored. A reachable PostgreSQL is required — `db.InitDB()` calls `log.Fatalf` on connection failure.
+Config comes from `.env` via viper (`internal/config`), with defaults for every key so the app boots without it: `PORT`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`, `JWT_SECRET`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_DEMO`, `REDIS_URL`. `.env` is gitignored. A reachable PostgreSQL is required — `db.InitDB()` calls `log.Fatalf` on connection failure.
 
 ## Architecture
 
@@ -40,12 +40,26 @@ cmd/api ─→ internal/api/routes.go ─→ internal/api/handlers/*  ─→ int
 cmd/seed                                     ↕                 ─→ internal/models
                                       internal/mappers          ─→ internal/services/tournament
                                              ↕                  ─→ internal/services/notifications
-                                      internal/api/dtos         ─→ internal/utils
+                                      internal/api/dtos         ─→ internal/services/roster
+                                                                ─→ internal/services/cache
+                                                                ─→ internal/utils
 
 internal/seeder ─→ db + services/tournament   (kept out of internal/db to avoid an import cycle)
 ```
 
-Handlers hold the HTTP logic and query the package-level `db.DB` GORM handle directly — there is no repository layer. What *is* factored out is the competition engine: `internal/services/tournament` owns standings and fixture generation so the handlers and the demo seeder compute them the same way.
+Handlers hold the HTTP logic and query the package-level `db.DB` GORM handle directly — there is no repository layer. What *is* factored out is the competition engine: `internal/services/tournament` owns standings and fixture generation so the handlers and the demo seeder compute them the same way, and `internal/services/roster` owns who may be registered so the eligibility rules cannot drift between the API and the seeder.
+
+### Club, team, player
+
+Three rows, not one. A **Club** is the institution ("Deportivo Central"). A **Team** is one of its squads in one division — first, reserves, under-17 — and it is the team that enrols in a tournament, so a club can run several divisions of the same competition at once. A **Player** is a person, identified by `Document` (the DPI), which is why the column is a nullable unique: rows without one stay legal, and a player who moves clubs is the same row. A **TeamPlayer** is the join — this person wears this number for this squad.
+
+Roster changes go through `internal/services/roster`, never straight to the table: it enforces `RequirePlayerDocument`, the age range, and `UniquePlayerPerTournament`, and it is what lets `Register` reuse an existing person found by document instead of creating a duplicate. Everything is soft-deleted, so `db.Backfill()` rebuilds the unique indexes as Postgres **partial** indexes over live rows — otherwise deleting a club burns its name forever and taking a player off a squad locks their shirt number out of it permanently.
+
+### Pagination and cache
+
+`?page` and `?per_page` are optional everywhere: absent means the whole list, so a caller that never paged keeps working. Handlers wire them with the three helpers in `handlers/paging.go` (`pagingFrom` → `applyPaging` → `finishPaging`), and the page count lands in `BaseResponse.meta`. On the frontend a paged screen uses a `[lazy]` p-table whose `onLazyLoad` is the only thing that loads data — do not also call `load()` in `ngOnInit` or every screen fires twice.
+
+`internal/services/cache` is a `Store` interface with two backends: an in-process map by default, Redis when `REDIS_URL` is set. `cache.Remember` wraps the expensive reads (standings), and `invalidateTournament` drops a tournament's whole key prefix whenever a result changes. Nothing requires Redis — it is a swap, not a dependency.
 
 ### The tournament is the configuration
 
@@ -118,6 +132,6 @@ JWT HS256 signed with `JWTSecret`, 72h expiry, claims `{user_id, role}`. `middle
 ## Still open
 
 - `MatchEvent.Minute` is not validated against the tournament's `MatchDurationMinutes`.
-- A tie that ends level on aggregate has no resolution: `tieWinners` refuses to pick a winner rather than guessing. Away goals, extra time and penalties are unimplemented, so the organizer has to edit a score.
-- No pagination anywhere: `BaseResponse.meta` is typed on both sides but the API never fills it.
-- The handlers themselves have no tests; the coverage is in the engine and the smoke script.
+- A level tie is resolved by `Tournament.KnockoutTiebreakList()` (away goals, extra time, penalties, fair play, higher seed). When the chain resolves nothing, `tieWinners` still refuses to guess and returns an explanatory error rather than picking a side — the organizer has to record the shootout.
+- Pagination exists but is only wired into the screens that need it (matches, bitácora); the rest still fetch everything and page in the browser.
+- Handler coverage is thin: two unit tests plus `scripts/smoke.py`, which is where most of the behaviour is actually pinned.
