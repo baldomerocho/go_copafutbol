@@ -1193,6 +1193,22 @@ definitions:
       yellows:
         type: integer
     type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.PodiumResponse:
+    properties:
+      champion_id:
+        type: integer
+      champion_name:
+        example: Deportivo Central Primera
+        type: string
+      runner_up_id:
+        type: integer
+      runner_up_name:
+        type: string
+      third_id:
+        type: integer
+      third_name:
+        type: string
+    type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.RegistrationWaiverRequest:
     properties:
       notes:
@@ -1811,6 +1827,12 @@ definitions:
         type: string
       payment_deadline:
         type: string
+      podium:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PodiumResponse'
+        description: |-
+          Podium is filled only where it is worth the queries — the tournament detail
+          and the public listing of finished tournaments.
       points_draw:
         type: integer
       points_loss:

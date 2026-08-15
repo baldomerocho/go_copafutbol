@@ -8,6 +8,7 @@ import (
 	"github.com/baldomerocho/copafutbol/internal/db"
 	"github.com/baldomerocho/copafutbol/internal/mappers"
 	"github.com/baldomerocho/copafutbol/internal/models"
+	tsvc "github.com/baldomerocho/copafutbol/internal/services/tournament"
 	"github.com/baldomerocho/copafutbol/internal/utils"
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
@@ -60,7 +61,14 @@ func (h *TournamentHandler) GetAll(c echo.Context) error {
 	if err := query.Order("start_date desc, id desc").Find(&tournaments).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch tournaments", nil))
 	}
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTournamentResponseList(tournaments),
+	response := mappers.ToTournamentResponseList(tournaments)
+	for i, tournament := range tournaments {
+		if tournament.Status == models.TournamentCompleted {
+			response[i].Podium = tsvc.ToPodiumResponse(tsvc.Winners(tournament))
+		}
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(response,
 		"Tournaments fetched successfully", finishPaging(meta, paging, len(tournaments))))
 }
 
@@ -77,7 +85,14 @@ func (h *TournamentHandler) GetByID(c echo.Context) error {
 	if err := db.DB.Preload("Fees").Preload("Teams").First(&tournament, c.Param("id")).Error; err != nil {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
 	}
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTournamentResponse(tournament), "Tournament fetched successfully", nil))
+	// Groups are what tells the podium a league table has a single winner rather
+	// than one per group.
+	db.DB.Where("tournament_id = ?", tournament.ID).Find(&tournament.Groups)
+
+	response := mappers.ToTournamentResponse(tournament)
+	response.Podium = tsvc.ToPodiumResponse(tsvc.Winners(tournament))
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(response, "Tournament fetched successfully", nil))
 }
 
 // Create godoc

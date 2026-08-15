@@ -170,8 +170,23 @@ type TournamentResponse struct {
 	Currency         string                  `json:"currency" example:"GTQ"`
 	Fees             []TournamentFeeResponse `json:"fees"`
 
+	// Podium is filled only where it is worth the queries — the tournament detail
+	// and the public listing of finished tournaments.
+	Podium *PodiumResponse `json:"podium,omitempty"`
+
 	TeamCount int       `json:"team_count"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// PodiumResponse names who won, once a tournament is actually decided. Nil until
+// then — a leader with rounds left to play is not a champion.
+type PodiumResponse struct {
+	ChampionID   uint   `json:"champion_id"`
+	ChampionName string `json:"champion_name" example:"Deportivo Central Primera"`
+	RunnerUpID   uint   `json:"runner_up_id"`
+	RunnerUpName string `json:"runner_up_name"`
+	ThirdID      uint   `json:"third_id,omitempty"`
+	ThirdName    string `json:"third_name,omitempty"`
 }
 
 type TournamentFeeResponse struct {

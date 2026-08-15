@@ -538,8 +538,11 @@ func (h *TeamHandler) GetPublicTeams(c echo.Context) error {
 // @Success 200 {object} dtos.BaseResponse[dtos.TeamResponse]
 // @Router /public/teams/{id} [get]
 func (h *TeamHandler) GetPublicByID(c echo.Context) error {
+	// The club comes along: a public team page names the institution behind the
+	// squad, not just the squad.
 	var team models.Team
-	if err := db.DB.Preload("Tournament").Preload("Roster").Preload("Roster.Player").First(&team, c.Param("id")).Error; err != nil {
+	if err := db.DB.Preload("Club").Preload("Tournament").Preload("Roster").Preload("Roster.Player").
+		First(&team, c.Param("id")).Error; err != nil {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Team not found", nil))
 	}
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTeamResponse(team), "Team fetched successfully", nil))
