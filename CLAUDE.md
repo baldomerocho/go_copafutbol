@@ -57,7 +57,13 @@ Roster changes go through `internal/services/roster`, never straight to the tabl
 
 ### Pagination and cache
 
-`?page` and `?per_page` are optional everywhere: absent means the whole list, so a caller that never paged keeps working. Handlers wire them with the three helpers in `handlers/paging.go` (`pagingFrom` → `applyPaging` → `finishPaging`), and the page count lands in `BaseResponse.meta`. On the frontend a paged screen uses a `[lazy]` p-table whose `onLazyLoad` is the only thing that loads data — do not also call `load()` in `ngOnInit` or every screen fires twice.
+`?page` and `?per_page` are optional on every list endpoint: absent means the whole list, so a caller that never paged keeps working. Handlers wire them with the three helpers in `handlers/paging.go` (`pagingFrom` → `applyPaging` → `finishPaging`), and the page count lands in `BaseResponse.meta`.
+
+**Paging a list means moving its search to the server too.** Once the browser holds one page, a client-side filter searches that page and quietly reports that nothing else matched — so every endpoint behind a screen with a search box takes `?search`, and where the box searches a column from another table (a team's club, a payment's team) the filter reaches through with a subquery.
+
+**Aggregates over a paged list have to be computed by the API.** `/payments/summary` exists because summing the fifteen rows on screen would understate the money without looking wrong. Listing and summary share `paymentFilters` so the two can never describe different sets.
+
+Frontend screens use `pages/shared/server-table.ts`. It holds the page state, debounces the search box and returns to page one on any filter change. Two rules it encodes: the `[lazy]` p-table's `onLazyLoad` is the *only* thing that loads data — a screen that also calls `load()` in `ngOnInit` fetches the first page twice — and deleting the last row of the last page steps back a page rather than leaving the table empty. The roster and the delinquency report stay client-side on purpose: both are bounded by the tournament's own limits.
 
 `internal/services/cache` is a `Store` interface with two backends: an in-process map by default, Redis when `REDIS_URL` is set. `cache.Remember` wraps the expensive reads (standings), and `invalidateTournament` drops a tournament's whole key prefix whenever a result changes. Nothing requires Redis — it is a swap, not a dependency.
 
@@ -133,5 +139,4 @@ JWT HS256 signed with `JWTSecret`, 72h expiry, claims `{user_id, role}`. `middle
 
 - `MatchEvent.Minute` is not validated against the tournament's `MatchDurationMinutes`.
 - A level tie is resolved by `Tournament.KnockoutTiebreakList()` (away goals, extra time, penalties, fair play, higher seed). When the chain resolves nothing, `tieWinners` still refuses to guess and returns an explanatory error rather than picking a side — the organizer has to record the shootout.
-- Pagination exists but is only wired into the screens that need it (matches, bitácora); the rest still fetch everything and page in the browser.
 - Handler coverage is thin: two unit tests plus `scripts/smoke.py`, which is where most of the behaviour is actually pinned.
