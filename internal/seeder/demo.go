@@ -82,6 +82,8 @@ func RunDemo() {
 
 	playEarlyRounds(tournament, matches, rng)
 	createPayments(tournament, teams, rng)
+	createClubPools(teams)
+	createPendingWaiver(tournament, teams)
 
 	log.Printf("Demo championship ready: %q, %d teams, %d matches.", tournament.Name, len(teams), len(matches))
 	log.Printf("Sign in as staff: %s / %s", staff.Email, demoPassword)
@@ -529,6 +531,82 @@ func applyDemoSuspensions(tournament models.Tournament, match models.Match) {
 
 // createPayments gives the finance screens a realistic mix: most teams paid up,
 // a couple still pending, one rejected.
+// createClubPools fills each club's books from the squads it fielded. This is what
+// a club looks like between competitions: the people stay, the entries come and go.
+func createClubPools(teams []models.Team) {
+	seen := map[string]bool{}
+	pool := []models.ClubPlayer{}
+
+	for _, team := range teams {
+		if team.ClubID == nil {
+			continue
+		}
+		var roster []models.TeamPlayer
+		db.DB.Where("team_id = ?", team.ID).Find(&roster)
+
+		for _, entry := range roster {
+			key := fmt.Sprintf("%d-%d", *team.ClubID, entry.PlayerID)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			pool = append(pool, models.ClubPlayer{
+				ClubID:   *team.ClubID,
+				PlayerID: entry.PlayerID,
+				Position: entry.Position,
+				Number:   entry.Number,
+				Active:   true,
+			})
+		}
+	}
+
+	if len(pool) > 0 {
+		if err := db.DB.Create(&pool).Error; err != nil {
+			log.Printf("Demo seed: could not build club squads: %v", err)
+		}
+	}
+}
+
+// createPendingWaiver leaves one authorisation waiting, so the organizer's inbox
+// has something real in it rather than an empty state nobody can evaluate.
+func createPendingWaiver(tournament models.Tournament, teams []models.Team) {
+	if len(teams) == 0 {
+		return
+	}
+	team := teams[0]
+
+	// Someone with no document on file: the rule the demo tournament leaves to the
+	// organizer's judgement.
+	player := models.Player{Name: "Iván Requena", Position: "midfielder"}
+	if err := db.DB.Create(&player).Error; err != nil {
+		return
+	}
+
+	entry := models.TeamPlayer{
+		TeamID:   team.ID,
+		PlayerID: player.ID,
+		Number:   77,
+		Position: player.Position,
+		Active:   true,
+		Eligible: false,
+	}
+	if err := db.DB.Create(&entry).Error; err != nil {
+		return
+	}
+
+	amount, _ := tournament.FeeFor(models.RuleMissingDocument)
+	db.DB.Create(&models.RegistrationWaiver{
+		TournamentID: tournament.ID,
+		TeamID:       team.ID,
+		PlayerID:     player.ID,
+		Rule:         models.RuleMissingDocument,
+		Detail:       player.Name + " no tiene documento registrado",
+		Reason:       "Entrega el DPI la próxima semana",
+		Status:       models.WaiverPending,
+		FeeAmount:    amount,
+	})
+}
+
 func createPayments(tournament models.Tournament, teams []models.Team, rng *rand.Rand) {
 	var payments []models.Payment
 

@@ -49,11 +49,27 @@ internal/seeder ─→ db + services/tournament   (kept out of internal/db to av
 
 Handlers hold the HTTP logic and query the package-level `db.DB` GORM handle directly — there is no repository layer. What *is* factored out is the competition engine: `internal/services/tournament` owns standings and fixture generation so the handlers and the demo seeder compute them the same way, and `internal/services/roster` owns who may be registered so the eligibility rules cannot drift between the API and the seeder.
 
-### Club, team, player
+### Club, entry, lineup — three layers, three questions
 
-Three rows, not one. A **Club** is the institution ("Deportivo Central"). A **Team** is one of its squads in one division — first, reserves, under-17 — and it is the team that enrols in a tournament, so a club can run several divisions of the same competition at once. A **Player** is a person, identified by `Document` (the DPI), which is why the column is a nullable unique: rows without one stay legal, and a player who moves clubs is the same row. A **TeamPlayer** is the join — this person wears this number for this squad.
+A **Club** is the institution. **ClubPlayer** is its books: the fifty-odd people it can draw on, and the layer that *persists*. A **Team** is the club's entry in one tournament in one division, and its roster (**TeamPlayer**) freezes there — which is what makes "who was in the squad three tournaments ago" answerable, and why a club can enter two tournaments at once as two entries from one pool. A **MatchLineup** is who actually played. A **Player** is a person, identified by `Document` (the DPI), a nullable unique so rows without one stay legal and a transfer is a roster change rather than a new record.
 
-Roster changes go through `internal/services/roster`, never straight to the table: it enforces `RequirePlayerDocument`, the age range, and `UniquePlayerPerTournament`, and it is what lets `Register` reuse an existing person found by document instead of creating a duplicate. Everything is soft-deleted, so `db.Backfill()` rebuilds the unique indexes as Postgres **partial** indexes over live rows — otherwise deleting a club burns its name forever and taking a player off a squad locks their shirt number out of it permanently.
+Entering a tournament copies from the pool (`ClubPoolHandler.CopyToTeam`) rather than retyping the squad. Shirt numbers belong to the entry, not the person: the same player can wear 10 in the league and 7 in the cup.
+
+Everything is soft-deleted, so `db.Backfill()` rebuilds the unique indexes as Postgres **partial** indexes over live rows — otherwise deleting a club burns its name forever and taking a player off a squad locks their shirt number out of it permanently.
+
+### Eligibility is a policy, not a switch
+
+Squad rules are `EligibilityPolicy` values — `allowed`, `requires_approval`, `blocked` — because most of them are not prohibitions but decisions an organizer wants case by case. `Tournament.PolicyFor(rule)` reads them; an empty policy means allowed, never blocked.
+
+`roster.Check` returns `Findings` rather than an error: blocked rules reject, `requires_approval` rules file a `RegistrationWaiver` and register the player with `Eligible = false`. They stay on the squad list and are refused by the lineup handler, so a delegate is never forced to resolve paperwork just to file a list.
+
+Approving may charge. **The fee is copied onto the waiver when it is raised**, so editing the rate card later does not rewrite what a delegate was quoted. Whether approval frees the player immediately follows the tournament's own `AllowLatePayment` — the same rule that governs team enrollment, so money policy is configured once. A player is only freed when *every* waiver against them is settled.
+
+### Money is per tournament
+
+`Tournament.Currency` and `TournamentFee` (the rate card). **The fee code is the join**: a waiver looks up its charge by the rule's own name, `Payment.FeeCode` records the line it settles, and the delinquency report matches by code instead of guessing from the amount — which got it wrong whenever two lines cost the same. `MandatoryFees()` is what a team owes to enter; everything else is charged only when it applies.
+
+**Never put a `default:` tag on a bool.** GORM reads a bool's zero value as unset and writes the column default instead, so `false` never reaches the database. That would have made every pending player eligible and every optional fee mandatory. Both were caught by the smoke test, not the compiler — as was a `Preload` naming a field that no longer existed, which fails the whole query at runtime.
 
 ### Pagination and cache
 

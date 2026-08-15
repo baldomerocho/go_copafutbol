@@ -242,17 +242,17 @@ func Check(team models.Team, tournament models.Tournament, player models.Player)
 
 	if player.Document == nil || *player.Document == "" {
 		record(models.RuleMissingDocument,
-			fmt.Sprintf("%s has no identity document on file", player.Name))
+			fmt.Sprintf("%s no tiene documento registrado", player.Name))
 	}
 
 	if age := player.Age(); age > 0 {
 		if tournament.MinPlayerAge > 0 && age < tournament.MinPlayerAge {
 			record(models.RuleOutsideAgeRange,
-				fmt.Sprintf("%s is %d and the tournament starts at %d", player.Name, age, tournament.MinPlayerAge))
+				fmt.Sprintf("%s tiene %d años y el torneo empieza en %d", player.Name, age, tournament.MinPlayerAge))
 		}
 		if tournament.MaxPlayerAge > 0 && age > tournament.MaxPlayerAge {
 			record(models.RuleOutsideAgeRange,
-				fmt.Sprintf("%s is %d and the tournament tops out at %d", player.Name, age, tournament.MaxPlayerAge))
+				fmt.Sprintf("%s tiene %d años y el torneo llega hasta %d", player.Name, age, tournament.MaxPlayerAge))
 		}
 	}
 
@@ -264,7 +264,7 @@ func Check(team models.Team, tournament models.Tournament, player models.Player)
 			tournament.ID, player.ID, team.ID).
 		First(&clash).Error; err == nil {
 		record(models.RuleOtherTeamSameTournament,
-			fmt.Sprintf("%s is already registered with %s in this tournament", player.Name, clash.Name))
+			fmt.Sprintf("%s ya está inscrito con %s en este torneo", player.Name, clash.Name))
 	}
 
 	// A different competition that has not finished. The cup and the league are
@@ -278,7 +278,7 @@ func Check(team models.Team, tournament models.Tournament, player models.Player)
 			player.ID, tournament.ID, models.TournamentOngoing, models.TournamentUpcoming).
 		First(&elsewhere).Error; err == nil {
 		record(models.RuleOtherActiveTournament,
-			fmt.Sprintf("%s is already registered with %s in another active tournament", player.Name, elsewhere.Name))
+			fmt.Sprintf("%s ya está inscrito con %s en otro torneo activo", player.Name, elsewhere.Name))
 	}
 
 	return findings
