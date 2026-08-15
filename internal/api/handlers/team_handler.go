@@ -491,6 +491,9 @@ func (h *TeamHandler) GetPublicByID(c echo.Context) error {
 // @Produce  json
 // @Param tournament_id query int false "Filter by tournament"
 // @Param unassigned query bool false "Only teams not enrolled in any tournament"
+// @Param search query string false "Filter by team, division or club name"
+// @Param page query int false "Page number"
+// @Param per_page query int false "Rows per page (max 200)"
 // @Success 200 {object} dtos.BaseResponse[[]dtos.TeamResponse]
 // @Security Bearer
 // @Router /manager/teams [get]
@@ -502,6 +505,14 @@ func (h *TeamHandler) GetAll(c echo.Context) error {
 	}
 	if c.QueryParam("unassigned") == "true" {
 		query = query.Where("tournament_id IS NULL")
+	}
+	// The club name lives on another table, so the search has to reach it; a plain
+	// WHERE on teams would silently stop matching what the column shows.
+	if search := strings.TrimSpace(c.QueryParam("search")); search != "" {
+		like := "%" + search + "%"
+		query = query.Where(
+			"teams.name ILIKE ? OR teams.division ILIKE ? OR teams.club_id IN (SELECT id FROM clubs WHERE name ILIKE ?)",
+			like, like, like)
 	}
 
 	paging := pagingFrom(c)

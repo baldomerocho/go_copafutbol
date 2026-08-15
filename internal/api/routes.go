@@ -131,6 +131,7 @@ func RegisterRoutes(e *echo.Echo) {
 
 	// --- Payments ---
 	everyone.GET("/payments", paymentHandler.GetAll)
+	everyone.GET("/payments/summary", paymentHandler.Summary)
 	everyone.POST("/payments", paymentHandler.Create)
 	everyone.GET("/payments/:id", paymentHandler.GetByID)
 	organizers.PUT("/payments/:id", paymentHandler.Update)

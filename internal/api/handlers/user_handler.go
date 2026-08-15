@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
@@ -20,6 +21,9 @@ type UserHandler struct{}
 // @Tags users
 // @Produce json
 // @Param role query string false "Filter by role"
+// @Param search query string false "Filter by name or email"
+// @Param page query int false "Page number"
+// @Param per_page query int false "Rows per page (max 200)"
 // @Success 200 {object} dtos.BaseResponse[[]dtos.UserResponse]
 // @Security Bearer
 // @Router /admin/users [get]
@@ -34,6 +38,10 @@ func (h *UserHandler) GetAll(c echo.Context) error {
 		query = query.Where("role = ?", models.RoleManager)
 	} else if filterRole != "" {
 		query = query.Where("role = ?", filterRole)
+	}
+	if search := strings.TrimSpace(c.QueryParam("search")); search != "" {
+		like := "%" + search + "%"
+		query = query.Where("name ILIKE ? OR email ILIKE ?", like, like)
 	}
 
 	paging := pagingFrom(c)

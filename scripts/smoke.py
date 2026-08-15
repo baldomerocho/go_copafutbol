@@ -293,6 +293,49 @@ check("sin page ni per_page devuelve todo", len(payload.get("data") or []) == 4 
 status, payload = call("GET", "/admin/audit-logs?page=1&per_page=5", expect=200)
 check("la bitácora pagina", isinstance(payload.get("data"), list) and payload.get("meta") is not None)
 
+# Paginar en el servidor rompe el buscador de la pantalla si la búsqueda sigue
+# siendo en cliente: sólo miraría la página cargada.
+status, payload = call("GET", f"/admin/teams?tournament_id={tid}&search=Alfa", expect=200)
+names = [t["name"] for t in payload.get("data") or []]
+check("buscar equipo en el servidor", names == ["Smoke Alfa"], str(names))
+
+status, payload = call("GET", f"/admin/teams?tournament_id={tid}&search=Smoke%20CF", expect=200)
+check("la búsqueda de equipo alcanza el nombre del club",
+      len(payload.get("data") or []) == 2, str(len(payload.get("data") or [])))
+
+status, payload = call("GET", "/admin/users?search=admin@copafutbol.local", expect=200)
+check("buscar usuario en el servidor", len(payload.get("data") or []) == 1, str(len(payload.get("data") or [])))
+
+status, payload = call("GET", "/public/tournaments?search=Smoke%20Cup&per_page=5&page=1", expect=200)
+names = [x["name"] for x in payload.get("data") or []]
+check("los torneos paginan y buscan", payload.get("meta") is not None and "Smoke Cup" in names, str(names))
+
+status, payload = call("GET", "/public/fields?per_page=1&page=1", expect=200)
+check("las sedes paginan", len(payload.get("data") or []) == 1 and (payload.get("meta") or {}).get("per_page") == 1)
+
+# --- Resumen de pagos ---
+print("\nResumen de pagos")
+call("POST", "/admin/payments", {"team_id": team_ids[0], "tournament_id": tid,
+                                 "amount": 150.0, "type": "enrollment", "external_id": "SMOKE-1"}, expect=201)
+call("POST", "/admin/payments", {"team_id": team_ids[1], "tournament_id": tid,
+                                 "amount": 75.5, "type": "extra", "external_id": "SMOKE-2"}, expect=201)
+
+status, payload = call("GET", f"/admin/payments/summary?tournament_id={tid}", expect=200)
+summary = payload.get("data") or {}
+check("el resumen suma todos los pagos, no la página",
+      abs(summary.get("pending", 0) - 225.5) < 0.01 and summary.get("count") == 2,
+      str(summary))
+
+status, payload = call("GET", f"/admin/payments?tournament_id={tid}&per_page=1&page=1", expect=200)
+check("los pagos paginan", len(payload.get("data") or []) == 1 and (payload.get("meta") or {}).get("total") == 2)
+
+status, payload = call("GET", f"/admin/payments?tournament_id={tid}&search=SMOKE-2", expect=200)
+check("buscar pago por referencia", len(payload.get("data") or []) == 1, str(len(payload.get("data") or [])))
+
+status, payload = call("GET", f"/admin/payments/summary?tournament_id={tid}&type=extra", expect=200)
+check("el resumen respeta los filtros",
+      abs((payload.get("data") or {}).get("pending", 0) - 75.5) < 0.01, str(payload.get("data")))
+
 # --- Fase eliminatoria ---
 print("\nFase eliminatoria")
 status, payload = call("POST", "/admin/tournaments", {

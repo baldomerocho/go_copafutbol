@@ -266,6 +266,15 @@ type RosterEntryResponse struct {
 	Suspended bool           `json:"suspended"`
 }
 
+// PaymentSummaryResponse totals a filtered set of payments. It is computed over
+// every matching row, so it stays correct while the table pages.
+type PaymentSummaryResponse struct {
+	Approved float64 `json:"approved" example:"1500"`
+	Pending  float64 `json:"pending" example:"300"`
+	Rejected float64 `json:"rejected" example:"50"`
+	Count    int64   `json:"count" example:"24"`
+}
+
 // Payment DTOs
 type PaymentRequest struct {
 	TeamID       uint               `json:"team_id" example:"1" validate:"required"`

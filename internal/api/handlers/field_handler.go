@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
@@ -42,15 +43,32 @@ func (h *FieldHandler) Create(c echo.Context) error {
 // @Description Get all registered venues
 // @Tags fields
 // @Produce  json
+// @Param search query string false "Filter by name or location"
+// @Param page query int false "Page number"
+// @Param per_page query int false "Rows per page (max 200)"
 // @Success 200 {object} dtos.BaseResponse[[]dtos.FieldResponse]
 // @Router /public/fields [get]
 func (h *FieldHandler) GetAll(c echo.Context) error {
-	var fields []models.Field
-	if err := db.DB.Order("name asc").Find(&fields).Error; err != nil {
+	query := db.DB.Model(&models.Field{})
+
+	if search := strings.TrimSpace(c.QueryParam("search")); search != "" {
+		like := "%" + search + "%"
+		query = query.Where("name ILIKE ? OR location ILIKE ?", like, like)
+	}
+
+	paging := pagingFrom(c)
+	query, meta, err := applyPaging(query, &models.Field{}, paging)
+	if err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch fields", nil))
 	}
 
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToFieldResponseList(fields), "Fields fetched successfully", nil))
+	var fields []models.Field
+	if err := query.Order("name asc").Find(&fields).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch fields", nil))
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToFieldResponseList(fields),
+		"Fields fetched successfully", finishPaging(meta, paging, len(fields))))
 }
 
 // GetByID godoc

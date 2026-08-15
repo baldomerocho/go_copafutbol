@@ -318,6 +318,14 @@ definitions:
         type: string
       meta: {}
     type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentSummaryResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PaymentSummaryResponse'
+      message:
+        type: string
+      meta: {}
+    type: object
   ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PlayerProfileResponse
   : properties:
       data:
@@ -934,6 +942,21 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.PaymentType'
         example: enrollment
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.PaymentSummaryResponse:
+    properties:
+      approved:
+        example: 1500
+        type: number
+      count:
+        example: 24
+        type: integer
+      pending:
+        example: 300
+        type: number
+      rejected:
+        example: 50
+        type: number
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerProfileResponse:
     properties:
@@ -2104,6 +2127,18 @@ paths:
         in: query
         name: role
         type: string
+      - description: Filter by name or email
+        in: query
+        name: search
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (max 200)
+        in: query
+        name: per_page
+        type: integer
       produces:
       - application/json
       responses:
@@ -2491,6 +2526,31 @@ paths:
   /manager/payments:
     get:
       description: List payments based on user role
+      parameters:
+      - description: Filter by status
+        in: query
+        name: status
+        type: string
+      - description: Filter by type
+        in: query
+        name: type
+        type: string
+      - description: Filter by tournament
+        in: query
+        name: tournament_id
+        type: integer
+      - description: Filter by team, tournament or reference
+        in: query
+        name: search
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (max 200)
+        in: query
+        name: per_page
+        type: integer
       produces:
       - application/json
       responses:
@@ -2524,6 +2584,40 @@ paths:
       security:
       - Bearer: []
       summary: Register a payment
+      tags:
+      - payments
+  /manager/payments/summary:
+    get:
+      description: |-
+        Amounts by status over every payment matching the filters, not just
+        the page on screen — the headline figures would otherwise be wrong.
+      parameters:
+      - description: Filter by status
+        in: query
+        name: status
+        type: string
+      - description: Filter by type
+        in: query
+        name: type
+        type: string
+      - description: Filter by tournament
+        in: query
+        name: tournament_id
+        type: integer
+      - description: Filter by team, tournament or reference
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_PaymentSummaryResponse'
+      security:
+      - Bearer: []
+      summary: Payment totals
       tags:
       - payments
   /manager/players:
@@ -2602,6 +2696,18 @@ paths:
         in: query
         name: unassigned
         type: boolean
+      - description: Filter by team, division or club name
+        in: query
+        name: search
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (max 200)
+        in: query
+        name: per_page
+        type: integer
       produces:
       - application/json
       responses:
@@ -2909,6 +3015,19 @@ paths:
   /public/fields:
     get:
       description: Get all registered venues
+      parameters:
+      - description: Filter by name or location
+        in: query
+        name: search
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (max 200)
+        in: query
+        name: per_page
+        type: integer
       produces:
       - application/json
       responses:
@@ -3118,6 +3237,18 @@ paths:
         in: query
         name: season
         type: string
+      - description: Filter by name
+        in: query
+        name: search
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (max 200)
+        in: query
+        name: per_page
+        type: integer
       produces:
       - application/json
       responses:
@@ -3400,6 +3531,18 @@ paths:
         in: query
         name: role
         type: string
+      - description: Filter by name or email
+        in: query
+        name: search
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (max 200)
+        in: query
+        name: per_page
+        type: integer
       produces:
       - application/json
       responses:

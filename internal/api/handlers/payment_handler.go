@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
@@ -101,20 +102,97 @@ func (h *PaymentHandler) Create(c echo.Context) error {
 // @Description List payments based on user role
 // @Tags payments
 // @Produce  json
+// @Param status query string false "Filter by status"
+// @Param type query string false "Filter by type"
+// @Param tournament_id query int false "Filter by tournament"
+// @Param search query string false "Filter by team, tournament or reference"
+// @Param page query int false "Page number"
+// @Param per_page query int false "Rows per page (max 200)"
 // @Success 200 {object} dtos.BaseResponse[[]dtos.PaymentResponse]
 // @Security Bearer
 // @Router /manager/payments [get]
+// paymentFilters applies the caller's scope and the query filters. Summary and
+// listing share it so the headline amounts always describe the same set of rows
+// the table is paging through.
+func paymentFilters(c echo.Context, query *gorm.DB, role models.UserRole, userID uint) *gorm.DB {
+	if role == models.RoleManager {
+		query = query.Where("manager_id = ?", userID)
+	}
+	if status := strings.TrimSpace(c.QueryParam("status")); status != "" {
+		query = query.Where("status = ?", status)
+	}
+	if kind := strings.TrimSpace(c.QueryParam("type")); kind != "" {
+		query = query.Where("type = ?", kind)
+	}
+	if tournamentID := strings.TrimSpace(c.QueryParam("tournament_id")); tournamentID != "" {
+		query = query.Where("tournament_id = ?", tournamentID)
+	}
+	// The team and tournament names live on other tables, which is exactly what the
+	// box on screen searches, so the filter has to reach them.
+	if search := strings.TrimSpace(c.QueryParam("search")); search != "" {
+		like := "%" + search + "%"
+		query = query.Where(
+			"external_id ILIKE ?"+
+				" OR team_id IN (SELECT id FROM teams WHERE name ILIKE ?)"+
+				" OR tournament_id IN (SELECT id FROM tournaments WHERE name ILIKE ?)",
+			like, like, like)
+	}
+	return query
+}
+
+// Summary godoc
+// @Summary Payment totals
+// @Description Amounts by status over every payment matching the filters, not just
+// @Description the page on screen — the headline figures would otherwise be wrong.
+// @Tags payments
+// @Produce  json
+// @Param status query string false "Filter by status"
+// @Param type query string false "Filter by type"
+// @Param tournament_id query int false "Filter by tournament"
+// @Param search query string false "Filter by team, tournament or reference"
+// @Success 200 {object} dtos.BaseResponse[dtos.PaymentSummaryResponse]
+// @Security Bearer
+// @Router /manager/payments/summary [get]
+func (h *PaymentHandler) Summary(c echo.Context) error {
+	userClaims := c.Get("user").(jwt.MapClaims)
+	userID := uint(userClaims["user_id"].(float64))
+	role := models.UserRole(userClaims["role"].(string))
+
+	var rows []struct {
+		Status models.PaymentStatus
+		Total  float64
+		Count  int64
+	}
+	if err := paymentFilters(c, db.DB.Model(&models.Payment{}), role, userID).
+		Select("status, SUM(amount) as total, COUNT(*) as count").
+		Group("status").
+		Scan(&rows).Error; err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not summarise payments", nil))
+	}
+
+	summary := dtos.PaymentSummaryResponse{}
+	for _, row := range rows {
+		summary.Count += row.Count
+		switch row.Status {
+		case models.PaymentApproved:
+			summary.Approved = row.Total
+		case models.PaymentPending:
+			summary.Pending = row.Total
+		case models.PaymentRejected:
+			summary.Rejected = row.Total
+		}
+	}
+
+	return c.JSON(http.StatusOK, dtos.NewResponse(summary, "Payment summary fetched successfully", nil))
+}
+
 func (h *PaymentHandler) GetAll(c echo.Context) error {
 	userClaims := c.Get("user").(jwt.MapClaims)
 	userID := uint(userClaims["user_id"].(float64))
 	role := models.UserRole(userClaims["role"].(string))
 
 	var payments []models.Payment
-	query := db.DB
-
-	if role == models.RoleManager {
-		query = query.Where("manager_id = ?", userID)
-	}
+	query := paymentFilters(c, db.DB, role, userID)
 
 	paging := pagingFrom(c)
 	query, meta, err := applyPaging(query, &models.Payment{}, paging)

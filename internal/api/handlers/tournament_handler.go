@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/baldomerocho/copafutbol/internal/api/dtos"
 	"github.com/baldomerocho/copafutbol/internal/db"
@@ -22,6 +23,9 @@ type TournamentHandler struct{}
 // @Param status query string false "Filter by status (draft, upcoming, ongoing, completed, canceled)"
 // @Param type query string false "Filter by type (league, knockout, hybrid)"
 // @Param season query string false "Filter by season"
+// @Param search query string false "Filter by name"
+// @Param page query int false "Page number"
+// @Param per_page query int false "Rows per page (max 200)"
 // @Success 200 {object} dtos.BaseResponse[[]dtos.TournamentResponse]
 // @Router /public/tournaments [get]
 func (h *TournamentHandler) GetAll(c echo.Context) error {
@@ -36,6 +40,9 @@ func (h *TournamentHandler) GetAll(c echo.Context) error {
 	if season := c.QueryParam("season"); season != "" {
 		query = query.Where("season = ?", season)
 	}
+	if search := strings.TrimSpace(c.QueryParam("search")); search != "" {
+		query = query.Where("name ILIKE ?", "%"+search+"%")
+	}
 
 	// The public listing never exposes drafts; the admin console asks for them
 	// explicitly through the status filter.
@@ -43,11 +50,18 @@ func (h *TournamentHandler) GetAll(c echo.Context) error {
 		query = query.Where("status <> ?", models.TournamentDraft)
 	}
 
+	paging := pagingFrom(c)
+	query, meta, err := applyPaging(query, &models.Tournament{}, paging)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch tournaments", nil))
+	}
+
 	var tournaments []models.Tournament
 	if err := query.Order("start_date desc, id desc").Find(&tournaments).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch tournaments", nil))
 	}
-	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTournamentResponseList(tournaments), "Tournaments fetched successfully", nil))
+	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTournamentResponseList(tournaments),
+		"Tournaments fetched successfully", finishPaging(meta, paging, len(tournaments))))
 }
 
 // GetByID godoc
