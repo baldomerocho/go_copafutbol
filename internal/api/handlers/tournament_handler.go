@@ -29,7 +29,7 @@ type TournamentHandler struct{}
 // @Success 200 {object} dtos.BaseResponse[[]dtos.TournamentResponse]
 // @Router /public/tournaments [get]
 func (h *TournamentHandler) GetAll(c echo.Context) error {
-	query := db.DB.Preload("ExtraPrices").Preload("Teams")
+	query := db.DB.Preload("Fees").Preload("Teams")
 
 	if status := c.QueryParam("status"); status != "" {
 		query = query.Where("status = ?", status)
@@ -74,7 +74,7 @@ func (h *TournamentHandler) GetAll(c echo.Context) error {
 // @Router /public/tournaments/{id} [get]
 func (h *TournamentHandler) GetByID(c echo.Context) error {
 	var tournament models.Tournament
-	if err := db.DB.Preload("ExtraPrices").Preload("Teams").First(&tournament, c.Param("id")).Error; err != nil {
+	if err := db.DB.Preload("Fees").Preload("Teams").First(&tournament, c.Param("id")).Error; err != nil {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
 	}
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToTournamentResponse(tournament), "Tournament fetched successfully", nil))
@@ -125,7 +125,7 @@ func (h *TournamentHandler) Create(c echo.Context) error {
 // @Router /admin/tournaments/{id} [put]
 func (h *TournamentHandler) Update(c echo.Context) error {
 	var tournament models.Tournament
-	if err := db.DB.Preload("ExtraPrices").First(&tournament, c.Param("id")).Error; err != nil {
+	if err := db.DB.Preload("Fees").First(&tournament, c.Param("id")).Error; err != nil {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
 	}
 
@@ -138,17 +138,16 @@ func (h *TournamentHandler) Update(c echo.Context) error {
 	mappers.ApplyTournamentRequest(&tournament, *req)
 
 	err := db.DB.Transaction(func(tx *gorm.DB) error {
-		// Extra prices are replaced wholesale: the client always sends the full list.
-		if err := tx.Where("tournament_id = ?", tournament.ID).Delete(&models.TournamentExtraPrice{}).Error; err != nil {
+		// The rate card is replaced wholesale: the client always sends the full list.
+		// Unscoped, or a code deleted earlier keeps its row and collides with the
+		// unique index the next time the same code is added.
+		if err := tx.Unscoped().Where("tournament_id = ?", tournament.ID).
+			Delete(&models.TournamentFee{}).Error; err != nil {
 			return err
 		}
-		tournament.ExtraPrices = make([]models.TournamentExtraPrice, len(req.ExtraPrices))
-		for i, ep := range req.ExtraPrices {
-			tournament.ExtraPrices[i] = models.TournamentExtraPrice{
-				TournamentID: tournament.ID,
-				Name:         ep.Name,
-				Amount:       ep.Amount,
-			}
+		tournament.Fees = mappers.ToTournamentFeeModels(req.Fees)
+		for i := range tournament.Fees {
+			tournament.Fees[i].TournamentID = tournament.ID
 		}
 		return tx.Session(&gorm.Session{FullSaveAssociations: true}).Save(&tournament).Error
 	})
@@ -204,7 +203,12 @@ func (h *TournamentHandler) Delete(c echo.Context) error {
 		if err := tx.Where("tournament_id = ?", tournament.ID).Delete(&models.TournamentGroup{}).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("tournament_id = ?", tournament.ID).Delete(&models.TournamentExtraPrice{}).Error; err != nil {
+		if err := tx.Unscoped().Where("tournament_id = ?", tournament.ID).
+			Delete(&models.TournamentFee{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("tournament_id = ?", tournament.ID).
+			Delete(&models.RegistrationWaiver{}).Error; err != nil {
 			return err
 		}
 		// Teams survive the tournament; they are only unlinked from it.

@@ -32,6 +32,9 @@ func IsRejection(err error) bool {
 
 // Entry is what a caller asks for: this person, this shirt.
 type Entry struct {
+	// Reason is the delegate's justification, carried onto any authorisation
+	// request the registration turns out to need.
+	Reason    string
 	PlayerID  uint
 	Number    int
 	Position  string
@@ -92,7 +95,8 @@ func Register(team models.Team, tournament models.Tournament, entry Entry) (mode
 		return models.TeamPlayer{}, reject("%s is already on this squad", player.Name)
 	}
 
-	if err := checkEligibility(team, tournament, player); err != nil {
+	findings := Check(team, tournament, player)
+	if err := findings.Err(); err != nil {
 		return models.TeamPlayer{}, err
 	}
 	if err := checkNumber(team.ID, entry.Number, 0); err != nil {
@@ -114,6 +118,9 @@ func Register(team models.Team, tournament models.Tournament, entry Entry) (mode
 		Position:  position,
 		IsCaptain: entry.IsCaptain,
 		Active:    true,
+		// A player waiting on an authorisation stays on the squad list but cannot be
+		// fielded, so the delegate is not forced to resolve it just to file the list.
+		Eligible: len(findings.NeedApproval) == 0,
 	}
 
 	err := db.DB.Transaction(func(tx *gorm.DB) error {
@@ -124,7 +131,10 @@ func Register(team models.Team, tournament models.Tournament, entry Entry) (mode
 				return err
 			}
 		}
-		return tx.Create(&created).Error
+		if err := tx.Create(&created).Error; err != nil {
+			return err
+		}
+		return raiseWaivers(tx, team, tournament, player, entry.Reason, findings.NeedApproval)
 	})
 	if err != nil {
 		return models.TeamPlayer{}, err
@@ -182,39 +192,120 @@ func Remove(teamID, playerID uint) error {
 	return nil
 }
 
-// checkEligibility applies the tournament's rules about who may be registered.
-func checkEligibility(team models.Team, tournament models.Tournament, player models.Player) error {
-	if tournament.ID == 0 {
+// Violation is one squad rule a player breaks, and what the tournament has
+// decided to do about it.
+type Violation struct {
+	Rule   string
+	Detail string
+	Policy models.EligibilityPolicy
+}
+
+// Findings is the outcome of checking a player against a tournament's rules.
+type Findings struct {
+	// Blocked are the rules the tournament refuses outright.
+	Blocked []Violation
+	// NeedApproval are the rules an organizer can waive, and the reason a squad
+	// list will show for why the player cannot be fielded yet.
+	NeedApproval []Violation
+}
+
+// Err returns the rejection for the blocked rules, or nil when nothing is blocked.
+func (f Findings) Err() error {
+	if len(f.Blocked) == 0 {
 		return nil
 	}
+	reasons := make([]string, len(f.Blocked))
+	for i, v := range f.Blocked {
+		reasons[i] = v.Detail
+	}
+	return reject("%s", strings.Join(reasons, ". "))
+}
 
-	if tournament.RequirePlayerDocument && (player.Document == nil || *player.Document == "") {
-		return reject("%s needs an identity document to play this tournament", player.Name)
+// Check applies the tournament's squad rules and sorts what it finds by the
+// policy the organizer chose for each one. It returns findings rather than a
+// plain error because most of these rules are not prohibitions: the interesting
+// answer is "allowed, once someone authorises it".
+func Check(team models.Team, tournament models.Tournament, player models.Player) Findings {
+	var findings Findings
+	if tournament.ID == 0 {
+		return findings
+	}
+
+	record := func(rule, detail string) {
+		switch tournament.PolicyFor(rule) {
+		case models.PolicyBlocked:
+			findings.Blocked = append(findings.Blocked, Violation{rule, detail, models.PolicyBlocked})
+		case models.PolicyRequiresApproval:
+			findings.NeedApproval = append(findings.NeedApproval, Violation{rule, detail, models.PolicyRequiresApproval})
+		}
+	}
+
+	if player.Document == nil || *player.Document == "" {
+		record(models.RuleMissingDocument,
+			fmt.Sprintf("%s has no identity document on file", player.Name))
 	}
 
 	if age := player.Age(); age > 0 {
 		if tournament.MinPlayerAge > 0 && age < tournament.MinPlayerAge {
-			return reject("%s is %d and the tournament starts at %d", player.Name, age, tournament.MinPlayerAge)
+			record(models.RuleOutsideAgeRange,
+				fmt.Sprintf("%s is %d and the tournament starts at %d", player.Name, age, tournament.MinPlayerAge))
 		}
 		if tournament.MaxPlayerAge > 0 && age > tournament.MaxPlayerAge {
-			return reject("%s is %d and the tournament tops out at %d", player.Name, age, tournament.MaxPlayerAge)
+			record(models.RuleOutsideAgeRange,
+				fmt.Sprintf("%s is %d and the tournament tops out at %d", player.Name, age, tournament.MaxPlayerAge))
 		}
 	}
 
-	// One person, one squad per competition — unless the tournament runs divisions
-	// that deliberately share players.
-	if tournament.UniquePlayerPerTournament {
-		var clash models.Team
-		err := db.DB.
-			Joins("JOIN team_players tp ON tp.team_id = teams.id AND tp.deleted_at IS NULL").
-			Where("teams.tournament_id = ? AND tp.player_id = ? AND teams.id <> ?",
-				tournament.ID, player.ID, team.ID).
-			First(&clash).Error
-		if err == nil {
-			return reject("%s is already registered with %s in this tournament", player.Name, clash.Name)
-		}
+	// Another squad in this same competition.
+	var clash models.Team
+	if err := db.DB.
+		Joins("JOIN team_players tp ON tp.team_id = teams.id AND tp.deleted_at IS NULL").
+		Where("teams.tournament_id = ? AND tp.player_id = ? AND teams.id <> ?",
+			tournament.ID, player.ID, team.ID).
+		First(&clash).Error; err == nil {
+		record(models.RuleOtherTeamSameTournament,
+			fmt.Sprintf("%s is already registered with %s in this tournament", player.Name, clash.Name))
 	}
 
+	// A different competition that has not finished. The cup and the league are
+	// separate contests, so this is usually fine — it only matters where the
+	// calendars collide.
+	var elsewhere models.Team
+	if err := db.DB.
+		Joins("JOIN team_players tp ON tp.team_id = teams.id AND tp.deleted_at IS NULL").
+		Joins("JOIN tournaments t ON t.id = teams.tournament_id AND t.deleted_at IS NULL").
+		Where("tp.player_id = ? AND teams.tournament_id <> ? AND t.status IN (?, ?)",
+			player.ID, tournament.ID, models.TournamentOngoing, models.TournamentUpcoming).
+		First(&elsewhere).Error; err == nil {
+		record(models.RuleOtherActiveTournament,
+			fmt.Sprintf("%s is already registered with %s in another active tournament", player.Name, elsewhere.Name))
+	}
+
+	return findings
+}
+
+// raiseWaivers files one authorisation request per rule the organizer chose to
+// decide case by case. The fee is copied from the rate card now rather than read
+// at approval time, so editing the rate card later does not rewrite what a
+// delegate was already told this would cost.
+func raiseWaivers(tx *gorm.DB, team models.Team, tournament models.Tournament, player models.Player,
+	reason string, needed []Violation) error {
+	for _, violation := range needed {
+		amount, _ := tournament.FeeFor(violation.Rule)
+		waiver := models.RegistrationWaiver{
+			TournamentID: tournament.ID,
+			TeamID:       team.ID,
+			PlayerID:     player.ID,
+			Rule:         violation.Rule,
+			Detail:       violation.Detail,
+			Reason:       reason,
+			Status:       models.WaiverPending,
+			FeeAmount:    amount,
+		}
+		if err := tx.Create(&waiver).Error; err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

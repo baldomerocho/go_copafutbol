@@ -99,6 +99,7 @@ const catalogsJSON = `{
 	"payment_types": [
 		{"id": "enrollment", "name": "Inscripción"},
 		{"id": "extra", "name": "Extra"},
+		{"id": "waiver", "name": "Permiso de inscripción"},
 		{"id": "fine", "name": "Multa"}
 	],
 	"match_statuses": [
@@ -133,6 +134,42 @@ const catalogsJSON = `{
 		{"id": "penalties", "name": "Penales"},
 		{"id": "fair_play", "name": "Fair play"},
 		{"id": "higher_seed", "name": "Mejor posición de grupo"}
+	],
+	"eligibility_policies": [
+		{"id": "allowed", "name": "Permitido"},
+		{"id": "requires_approval", "name": "Requiere autorización"},
+		{"id": "blocked", "name": "Bloqueado"}
+	],
+	"eligibility_rules": [
+		{"id": "other_team_same_tournament", "name": "En otro equipo del mismo torneo"},
+		{"id": "other_active_tournament", "name": "En otro torneo activo"},
+		{"id": "missing_document", "name": "Sin documento"},
+		{"id": "outside_age_range", "name": "Fuera del rango de edad"}
+	],
+	"waiver_statuses": [
+		{"id": "pending", "name": "Pendiente"},
+		{"id": "approved", "name": "Aprobada"},
+		{"id": "rejected", "name": "Rechazada"}
+	],
+	"currencies": [
+		{"id": "GTQ", "name": "Quetzal (Q)"},
+		{"id": "USD", "name": "Dólar ($)"},
+		{"id": "MXN", "name": "Peso mexicano ($)"},
+		{"id": "EUR", "name": "Euro (€)"},
+		{"id": "COP", "name": "Peso colombiano ($)"},
+		{"id": "CRC", "name": "Colón (₡)"},
+		{"id": "HNL", "name": "Lempira (L)"},
+		{"id": "PEN", "name": "Sol (S/)"}
+	],
+	"fee_codes": [
+		{"id": "uniform", "name": "Uniformes"},
+		{"id": "referee", "name": "Arbitraje"},
+		{"id": "field", "name": "Alquiler de cancha"},
+		{"id": "insurance", "name": "Seguro"},
+		{"id": "other_team_same_tournament", "name": "Permiso: otro equipo del mismo torneo"},
+		{"id": "other_active_tournament", "name": "Permiso: otro torneo activo"},
+		{"id": "missing_document", "name": "Permiso: sin documento"},
+		{"id": "outside_age_range", "name": "Permiso: fuera del rango de edad"}
 	],
 	"team_divisions": [
 		{"id": "Primera", "name": "Primera"},

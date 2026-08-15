@@ -78,6 +78,16 @@ definitions:
         type: string
       meta: {}
     type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_ClubPlayerResponse
+  : properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.ClubPlayerResponse'
+        type: array
+      message:
+        type: string
+      meta: {}
+    type: object
   ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_ClubResponse
   : properties:
       data:
@@ -168,6 +178,16 @@ definitions:
         type: string
       meta: {}
     type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_RegistrationWaiverResponse
+  : properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.RegistrationWaiverResponse'
+        type: array
+      message:
+        type: string
+      meta: {}
+    type: object
   ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_RosterEntryResponse
   : properties:
       data:
@@ -246,10 +266,26 @@ definitions:
         type: string
       meta: {}
     type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_ClubPlayerResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.ClubPlayerResponse'
+      message:
+        type: string
+      meta: {}
+    type: object
   ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_ClubResponse
   : properties:
       data:
         $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.ClubResponse'
+      message:
+        type: string
+      meta: {}
+    type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_CopyPoolResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.CopyPoolResponse'
       message:
         type: string
       meta: {}
@@ -338,6 +374,14 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerResponse'
+      message:
+        type: string
+      meta: {}
+    type: object
+  ? github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_RegistrationWaiverResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.RegistrationWaiverResponse'
       message:
         type: string
       meta: {}
@@ -451,6 +495,58 @@ definitions:
         example: semi-final
         type: string
     type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.ClubPlayerRequest:
+    properties:
+      active:
+        type: boolean
+      birth_date:
+        type: string
+      document:
+        example: "1234567890101"
+        type: string
+      name:
+        example: Juan Pérez
+        type: string
+      number:
+        example: 10
+        type: integer
+      phone:
+        type: string
+      photo_url:
+        type: string
+      player_id:
+        example: 1
+        type: integer
+      position:
+        example: forward
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.ClubPlayerResponse:
+    properties:
+      active:
+        type: boolean
+      club_id:
+        type: integer
+      id:
+        type: integer
+      number:
+        example: 10
+        type: integer
+      player:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.PlayerResponse'
+      player_id:
+        type: integer
+      position:
+        example: forward
+        type: string
+      registered_in:
+        description: |-
+          RegisteredIn names the tournaments this person is currently entered in, so a
+          delegate can see at a glance who is already committed elsewhere.
+        items:
+          type: string
+        type: array
+    type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.ClubRequest:
     properties:
       founded_in:
@@ -502,6 +598,45 @@ definitions:
         items:
           $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TeamResponse'
         type: array
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.CopyPoolRequest:
+    properties:
+      player_ids:
+        items:
+          type: integer
+        type: array
+      reason:
+        description: Reason is carried onto any authorisation the entries turn out
+          to need.
+        example: Plantilla de la temporada anterior
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.CopyPoolResponse:
+    properties:
+      already_on:
+        example: 3
+        type: integer
+      pending_approval:
+        example: 2
+        type: integer
+      registered:
+        example: 18
+        type: integer
+      skipped:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.CopyPoolSkip'
+        type: array
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.CopyPoolSkip:
+    properties:
+      player_id:
+        type: integer
+      player_name:
+        example: Juan Pérez
+        type: string
+      reason:
+        example: Ya está registrado con Deportivo Central Primera
+        type: string
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.FieldRequest:
     properties:
@@ -1058,6 +1193,63 @@ definitions:
       yellows:
         type: integer
     type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.RegistrationWaiverRequest:
+    properties:
+      notes:
+        example: Autorizado por la comisión
+        type: string
+      reason:
+        example: Es el único portero disponible
+        type: string
+    type: object
+  github_com_baldomerocho_copafutbol_internal_api_dtos.RegistrationWaiverResponse:
+    properties:
+      created_at:
+        type: string
+      currency:
+        example: GTQ
+        type: string
+      detail:
+        type: string
+      fee_amount:
+        example: 50
+        type: number
+      id:
+        type: integer
+      notes:
+        type: string
+      payment_id:
+        type: integer
+      payment_status:
+        example: pending
+        type: string
+      player_id:
+        type: integer
+      player_name:
+        example: Juan Pérez
+        type: string
+      reason:
+        type: string
+      resolved_at:
+        type: string
+      rule:
+        example: other_active_tournament
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.WaiverStatus'
+        example: pending
+      team_id:
+        type: integer
+      team_name:
+        example: Deportivo Central Primera
+        type: string
+      tournament_id:
+        type: integer
+      tournament_name:
+        example: Copa Apertura
+        type: string
+    type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.RosterEntryRequest:
     properties:
       birth_date:
@@ -1082,6 +1274,12 @@ definitions:
       position:
         example: forward
         type: string
+      reason:
+        description: |-
+          Reason justifies the registration when a squad rule needs an organizer's
+          authorisation. Ignored when nothing needs authorising.
+        example: Es el único portero disponible
+        type: string
     required:
     - number
     type: object
@@ -1092,6 +1290,11 @@ definitions:
       division:
         example: Primera
         type: string
+      eligible:
+        description: |-
+          Eligible is false while an authorisation is pending or its fee unpaid. The
+          player is on the list but cannot be fielded.
+        type: boolean
       id:
         type: integer
       is_captain:
@@ -1112,6 +1315,15 @@ definitions:
         type: integer
       team_name:
         example: Deportivo Central
+        type: string
+      waiver_rule:
+        example: other_active_tournament
+        type: string
+      waiver_status:
+        description: |-
+          WaiverStatus is set when the entry needed an authorisation, so the squad
+          screen can explain why someone cannot play yet.
+        example: pending
         type: string
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.SettingAppPublicResponse:
@@ -1329,25 +1541,37 @@ definitions:
       updated_at:
         type: string
     type: object
-  github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentExtraPriceRequest:
+  github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentFeeRequest:
     properties:
       amount:
         example: 25.5
         type: number
+      code:
+        example: uniform
+        type: string
+      mandatory:
+        example: true
+        type: boolean
       name:
-        example: Uniform Fee
+        example: Uniforme
         type: string
     type: object
-  github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentExtraPriceResponse:
+  github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentFeeResponse:
     properties:
       amount:
         example: 25.5
         type: number
+      code:
+        example: uniform
+        type: string
       id:
         example: 1
         type: integer
+      mandatory:
+        example: true
+        type: boolean
       name:
-        example: Uniform Fee
+        example: Uniforme
         type: string
     type: object
   github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentGroupRequest:
@@ -1386,6 +1610,9 @@ definitions:
       allow_late_payment:
         example: true
         type: boolean
+      currency:
+        example: GTQ
+        type: string
       days_between_rounds:
         example: 7
         type: integer
@@ -1401,10 +1628,6 @@ definitions:
       enrollment_price:
         example: 150
         type: number
-      extra_prices:
-        items:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentExtraPriceRequest'
-        type: array
       fair_play_enabled:
         example: true
         type: boolean
@@ -1414,6 +1637,10 @@ definitions:
       fair_play_yellow_penalty:
         example: 1
         type: integer
+      fees:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentFeeRequest'
+        type: array
       knockout_legs:
         example: 1
         type: integer
@@ -1459,14 +1686,28 @@ definitions:
       points_win:
         example: 3
         type: integer
+      policy_missing_document:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.EligibilityPolicy'
+        example: allowed
+      policy_other_active_tournament:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.EligibilityPolicy'
+        example: allowed
+      policy_other_team_same_tournament:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.EligibilityPolicy'
+        description: 'Eligibility policies: allowed, requires_approval or blocked.'
+        example: blocked
+      policy_outside_age_range:
+        allOf:
+        - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.EligibilityPolicy'
+        example: blocked
       red_suspension_games:
         example: 1
         type: integer
       registration_open:
         example: true
-        type: boolean
-      require_player_document:
-        example: false
         type: boolean
       scheduling_day:
         example: 0
@@ -1497,9 +1738,6 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.TournamentType'
         example: league
-      unique_player_per_tournament:
-        example: true
-        type: boolean
       yellow_card_threshold:
         example: 3
         type: integer
@@ -1517,6 +1755,9 @@ definitions:
         type: boolean
       created_at:
         type: string
+      currency:
+        example: GTQ
+        type: string
       days_between_rounds:
         type: integer
       description:
@@ -1530,16 +1771,16 @@ definitions:
       enrollment_price:
         example: 150
         type: number
-      extra_prices:
-        items:
-          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentExtraPriceResponse'
-        type: array
       fair_play_enabled:
         type: boolean
       fair_play_red_penalty:
         type: integer
       fair_play_yellow_penalty:
         type: integer
+      fees:
+        items:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.TournamentFeeResponse'
+        type: array
       id:
         example: 1
         type: integer
@@ -1576,11 +1817,17 @@ definitions:
         type: integer
       points_win:
         type: integer
+      policy_missing_document:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.EligibilityPolicy'
+      policy_other_active_tournament:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.EligibilityPolicy'
+      policy_other_team_same_tournament:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.EligibilityPolicy'
+      policy_outside_age_range:
+        $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.EligibilityPolicy'
       red_suspension_games:
         type: integer
       registration_open:
-        type: boolean
-      require_player_document:
         type: boolean
       scheduling_day:
         type: integer
@@ -1608,8 +1855,6 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.TournamentType'
         example: league
-      unique_player_per_tournament:
-        type: boolean
       yellow_card_threshold:
         type: integer
       yellow_suspension_games:
@@ -1691,6 +1936,16 @@ definitions:
         - $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_models.UserRole'
         example: manager
     type: object
+  github_com_baldomerocho_copafutbol_internal_models.EligibilityPolicy:
+    enum:
+    - allowed
+    - requires_approval
+    - blocked
+    type: string
+    x-enum-varnames:
+    - PolicyAllowed
+    - PolicyRequiresApproval
+    - PolicyBlocked
   github_com_baldomerocho_copafutbol_internal_models.MatchEventType:
     enum:
     - goal
@@ -1744,11 +1999,13 @@ definitions:
   github_com_baldomerocho_copafutbol_internal_models.PaymentType:
     enum:
     - enrollment
+    - waiver
     - extra
     - fine
     type: string
     x-enum-varnames:
     - PaymentTypeEnrollment
+    - PaymentTypeWaiver
     - PaymentTypeExtra
     - PaymentTypeFine
   github_com_baldomerocho_copafutbol_internal_models.TournamentStatus:
@@ -1785,6 +2042,16 @@ definitions:
     - RoleAdmin
     - RoleStaff
     - RoleManager
+  github_com_baldomerocho_copafutbol_internal_models.WaiverStatus:
+    enum:
+    - pending
+    - approved
+    - rejected
+    type: string
+    x-enum-varnames:
+    - WaiverPending
+    - WaiverApproved
+    - WaiverRejected
   internal_api_handlers.LoginRequest:
     properties:
       email:
@@ -2362,6 +2629,163 @@ paths:
       summary: Update a club
       tags:
       - clubs
+  /manager/clubs/{id}/players:
+    get:
+      description: |-
+        Everyone on the club's books, with the tournaments each is
+        currently entered in.
+      parameters:
+      - description: Club ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Include people who left the club
+        in: query
+        name: include_inactive
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_ClubPlayerResponse'
+      security:
+      - Bearer: []
+      summary: List the club's players
+      tags:
+      - clubs
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Puts someone on the club's books. Name an existing person by id or
+        document, or supply the details to create them.
+      parameters:
+      - description: Club ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Player
+        in: body
+        name: player
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.ClubPlayerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_ClubPlayerResponse'
+      security:
+      - Bearer: []
+      summary: Add a player to the club
+      tags:
+      - clubs
+  /manager/clubs/{id}/players/{player_id}:
+    delete:
+      description: |-
+        Removes them from the pool. Past tournament entries keep them, so
+        no history is lost.
+      parameters:
+      - description: Club ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Player ID
+        in: path
+        name: player_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-string'
+      security:
+      - Bearer: []
+      summary: Take a player off the club's books
+      tags:
+      - clubs
+    put:
+      consumes:
+      - application/json
+      description: Change the club shirt number, position, or mark that they left.
+      parameters:
+      - description: Club ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Player ID
+        in: path
+        name: player_id
+        required: true
+        type: integer
+      - description: Player
+        in: body
+        name: player
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.ClubPlayerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_ClubPlayerResponse'
+      security:
+      - Bearer: []
+      summary: Update a club player
+      tags:
+      - clubs
+  /manager/clubs/{id}/players/copy/{team_id}:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Registers people from the club's books onto one of its teams. This
+        is what a new season looks like: pick from the pool instead of
+        retyping fifty players. Anyone the tournament's rules stop is
+        reported back rather than silently skipped, and anyone who needs an
+        organizer's authorisation is registered pending one.
+      parameters:
+      - description: Club ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Team ID
+        in: path
+        name: team_id
+        required: true
+        type: integer
+      - description: Players to enter
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.CopyPoolRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_CopyPoolResponse'
+      security:
+      - Bearer: []
+      summary: Enter club players into a tournament squad
+      tags:
+      - clubs
   /manager/dashboard:
     get:
       description: Provides a personal overview for team managers
@@ -2931,6 +3355,44 @@ paths:
       summary: Update a roster entry
       tags:
       - rosters
+  /manager/waivers:
+    get:
+      description: |-
+        Requests to register a player the tournament's squad rules would
+        otherwise stop. Managers see only their own teams' requests.
+      parameters:
+      - description: Filter by tournament
+        in: query
+        name: tournament_id
+        type: integer
+      - description: Filter by team
+        in: query
+        name: team_id
+        type: integer
+      - description: Filter by status (pending, approved, rejected)
+        in: query
+        name: status
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Rows per page (max 200)
+        in: query
+        name: per_page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-array_github_com_baldomerocho_copafutbol_internal_api_dtos_RegistrationWaiverResponse'
+      security:
+      - Bearer: []
+      summary: List authorisation requests
+      tags:
+      - waivers
   /profile:
     get:
       description: Get profile of the authenticated user
@@ -4228,6 +4690,68 @@ paths:
       summary: Distribute enrolled teams into groups
       tags:
       - groups
+  /staff/waivers/{id}/approve:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Authorises the registration. When the rate card charges for this
+        rule the charge is raised as a pending payment, and whether the
+        player can be fielded before it clears follows the tournament's own
+        late-payment rule — the same one that governs team enrollment.
+      parameters:
+      - description: Request ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Resolution notes
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.RegistrationWaiverRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_RegistrationWaiverResponse'
+      security:
+      - Bearer: []
+      summary: Approve an authorisation request
+      tags:
+      - waivers
+  /staff/waivers/{id}/reject:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Refuses the registration. The player stays on the squad list but
+        cannot be fielded; removing them is the delegate's call.
+      parameters:
+      - description: Request ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Resolution notes
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.RegistrationWaiverRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_baldomerocho_copafutbol_internal_api_dtos.BaseResponse-github_com_baldomerocho_copafutbol_internal_api_dtos_RegistrationWaiverResponse'
+      security:
+      - Bearer: []
+      summary: Reject an authorisation request
+      tags:
+      - waivers
 schemes:
 - https
 - http

@@ -28,7 +28,9 @@ func InitDB() {
 	err = DB.AutoMigrate(
 		&models.User{},
 		&models.Tournament{},
-		&models.TournamentExtraPrice{},
+		&models.TournamentFee{},
+		&models.ClubPlayer{},
+		&models.RegistrationWaiver{},
 		&models.Club{},
 		&models.Team{},
 		&models.Player{},

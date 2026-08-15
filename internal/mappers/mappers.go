@@ -64,10 +64,15 @@ func ApplyTournamentRequest(t *models.Tournament, req dtos.TournamentRequest) {
 
 	t.MinPlayersPerTeam = defaultInt(req.MinPlayersPerTeam, 7)
 	t.MaxPlayersPerTeam = defaultInt(req.MaxPlayersPerTeam, 25)
-	t.UniquePlayerPerTournament = req.UniquePlayerPerTournament
-	t.RequirePlayerDocument = req.RequirePlayerDocument
 	t.MinPlayerAge = req.MinPlayerAge
 	t.MaxPlayerAge = req.MaxPlayerAge
+	// An omitted policy must not read as a prohibition, so each one falls back to
+	// the rule's own default rather than the zero value.
+	t.PolicyOtherTeamSameTournament = defaultPolicy(req.PolicyOtherTeamSameTournament, models.PolicyBlocked)
+	t.PolicyOtherActiveTournament = defaultPolicy(req.PolicyOtherActiveTournament, models.PolicyAllowed)
+	t.PolicyMissingDocument = defaultPolicy(req.PolicyMissingDocument, models.PolicyAllowed)
+	t.PolicyOutsideAgeRange = defaultPolicy(req.PolicyOutsideAgeRange, models.PolicyBlocked)
+	t.Currency = defaultString(req.Currency, "GTQ")
 
 	t.SchedulingDay = req.SchedulingDay
 	t.SchedulingStartHour = defaultInt(req.SchedulingStartHour, 9)
@@ -100,23 +105,45 @@ func ToTournamentModel(req dtos.TournamentRequest) models.Tournament {
 	var tournament models.Tournament
 	ApplyTournamentRequest(&tournament, req)
 
-	tournament.ExtraPrices = make([]models.TournamentExtraPrice, len(req.ExtraPrices))
-	for i, ep := range req.ExtraPrices {
-		tournament.ExtraPrices[i] = models.TournamentExtraPrice{
-			Name:   ep.Name,
-			Amount: ep.Amount,
-		}
-	}
+	tournament.Fees = ToTournamentFeeModels(req.Fees)
 	return tournament
 }
 
+// ToTournamentFeeModels turns rate card lines into rows, skipping the ones with
+// no code — the code is what a waiver looks itself up by, so a nameless line
+// could never be charged.
+func ToTournamentFeeModels(fees []dtos.TournamentFeeRequest) []models.TournamentFee {
+	rows := make([]models.TournamentFee, 0, len(fees))
+	for _, fee := range fees {
+		if strings.TrimSpace(fee.Code) == "" {
+			continue
+		}
+		rows = append(rows, models.TournamentFee{
+			Code:      strings.TrimSpace(fee.Code),
+			Name:      fee.Name,
+			Amount:    fee.Amount,
+			Mandatory: fee.Mandatory,
+		})
+	}
+	return rows
+}
+
+func defaultPolicy(value, fallback models.EligibilityPolicy) models.EligibilityPolicy {
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
 func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse {
-	extraPrices := make([]dtos.TournamentExtraPriceResponse, len(tournament.ExtraPrices))
-	for i, ep := range tournament.ExtraPrices {
-		extraPrices[i] = dtos.TournamentExtraPriceResponse{
-			ID:     ep.ID,
-			Name:   ep.Name,
-			Amount: ep.Amount,
+	fees := make([]dtos.TournamentFeeResponse, len(tournament.Fees))
+	for i, fee := range tournament.Fees {
+		fees[i] = dtos.TournamentFeeResponse{
+			ID:        fee.ID,
+			Code:      fee.Code,
+			Name:      fee.Name,
+			Amount:    fee.Amount,
+			Mandatory: fee.Mandatory,
 		}
 	}
 	return dtos.TournamentResponse{
@@ -151,12 +178,15 @@ func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse 
 
 		KnockoutTiebreaks: tournament.KnockoutTiebreaks,
 
-		MinPlayersPerTeam:         tournament.MinPlayersPerTeam,
-		MaxPlayersPerTeam:         tournament.MaxPlayersPerTeam,
-		UniquePlayerPerTournament: tournament.UniquePlayerPerTournament,
-		RequirePlayerDocument:     tournament.RequirePlayerDocument,
-		MinPlayerAge:              tournament.MinPlayerAge,
-		MaxPlayerAge:              tournament.MaxPlayerAge,
+		MinPlayersPerTeam: tournament.MinPlayersPerTeam,
+		MaxPlayersPerTeam: tournament.MaxPlayersPerTeam,
+		MinPlayerAge:      tournament.MinPlayerAge,
+		MaxPlayerAge:      tournament.MaxPlayerAge,
+
+		PolicyOtherTeamSameTournament: tournament.PolicyFor(models.RuleOtherTeamSameTournament),
+		PolicyOtherActiveTournament:   tournament.PolicyFor(models.RuleOtherActiveTournament),
+		PolicyMissingDocument:         tournament.PolicyFor(models.RuleMissingDocument),
+		PolicyOutsideAgeRange:         tournament.PolicyFor(models.RuleOutsideAgeRange),
 
 		SchedulingDay:        tournament.SchedulingDay,
 		SchedulingStartHour:  tournament.SchedulingStartHour,
@@ -169,7 +199,8 @@ func ToTournamentResponse(tournament models.Tournament) dtos.TournamentResponse 
 		MaxTeams:         tournament.MaxTeams,
 		AllowLatePayment: tournament.AllowLatePayment,
 		PaymentDeadline:  tournament.PaymentDeadline,
-		ExtraPrices:      extraPrices,
+		Currency:         tournament.Currency,
+		Fees:             fees,
 
 		TeamCount: len(tournament.Teams),
 		CreatedAt: tournament.CreatedAt,
@@ -346,6 +377,7 @@ func ToRosterResponse(entry models.TeamPlayer) dtos.RosterEntryResponse {
 		Position:  entry.Position,
 		IsCaptain: entry.IsCaptain,
 		Active:    entry.Active,
+		Eligible:  entry.Eligible,
 	}
 }
 
@@ -394,57 +426,47 @@ func ToPaymentResponseList(payments []models.Payment) []dtos.PaymentResponse {
 	return res
 }
 
+// ToMonitoringTeamStatus works out what a team still owes. Every charge is a rate
+// card line with a code, and every payment records the code it settles, so this
+// matches them by name rather than guessing from the amount.
 func ToMonitoringTeamStatus(team models.Team, tournament models.Tournament, payments []models.Payment) dtos.MonitoringTeamStatus {
-	totalExpected := tournament.EnrollmentPrice
-	for _, ep := range tournament.ExtraPrices {
-		totalExpected += ep.Amount
-	}
-
-	totalPaid := 0.0
-	paidEnrollment := false
-	paidExtraNames := make(map[string]bool)
-
-	for _, p := range payments {
-		if p.Status == models.PaymentApproved {
-			totalPaid += p.Amount
-			if p.Type == models.PaymentTypeEnrollment {
-				paidEnrollment = true
-			} else {
-				// This is a simplification, ideally we'd track which extra price it matches
-				// For now let's assume if it matches the amount of any extra price, it's that one.
-				// In a real app we'd link payment to TournamentExtraPrice ID.
-			}
-		}
-	}
-
-	missing := []dtos.MissingPayment{}
-
-	// Complex logic for missing: identifying which extra prices are missing
-	// Since we don't have ID link, we use Name
-	if !paidEnrollment {
-		missing = append(missing, dtos.MissingPayment{
-			Name:   "Enrollment Fee",
-			Amount: tournament.EnrollmentPrice,
-			Type:   "enrollment",
+	owed := []dtos.MissingPayment{{
+		Name:   "Inscripción",
+		Amount: tournament.EnrollmentPrice,
+		Type:   string(models.PaymentTypeEnrollment),
+	}}
+	for _, fee := range tournament.MandatoryFees() {
+		owed = append(owed, dtos.MissingPayment{
+			Name:   fee.Name,
+			Amount: fee.Amount,
+			Type:   fee.Code,
 		})
 	}
 
-	// For extra prices, we'll check approved payments that match the type and amount
-	for _, ep := range tournament.ExtraPrices {
-		found := false
-		for _, p := range payments {
-			if p.Type == models.PaymentTypeExtra && p.Status == models.PaymentApproved && p.Amount >= ep.Amount && !paidExtraNames[ep.Name] {
-				paidExtraNames[ep.Name] = true
-				found = true
-				break
-			}
+	totalExpected := 0.0
+	for _, charge := range owed {
+		totalExpected += charge.Amount
+	}
+
+	totalPaid := 0.0
+	settled := make(map[string]bool, len(owed))
+	for _, p := range payments {
+		if p.Status != models.PaymentApproved {
+			continue
 		}
-		if !found {
-			missing = append(missing, dtos.MissingPayment{
-				Name:   ep.Name,
-				Amount: ep.Amount,
-				Type:   "extra",
-			})
+		totalPaid += p.Amount
+		switch {
+		case p.Type == models.PaymentTypeEnrollment:
+			settled[string(models.PaymentTypeEnrollment)] = true
+		case p.FeeCode != "":
+			settled[p.FeeCode] = true
+		}
+	}
+
+	missing := make([]dtos.MissingPayment, 0, len(owed))
+	for _, charge := range owed {
+		if !settled[charge.Type] {
+			missing = append(missing, charge)
 		}
 	}
 

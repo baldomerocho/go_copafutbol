@@ -87,14 +87,14 @@ status, payload = call("POST", "/admin/tournaments", {
     "match_duration_minutes": 60, "registration_open": True, "max_teams": 8,
     "allow_late_payment": True, "fair_play_enabled": True,
     "yellow_card_threshold": 2, "yellow_suspension_games": 1, "red_suspension_games": 2,
-    "extra_prices": [{"name": "Arbitraje", "amount": 20}],
+    "fees": [{"code": "referee", "name": "Arbitraje", "amount": 20, "mandatory": True}],
 }, expect=201)
 tournament = payload.get("data") or {}
 tid = tournament.get("id")
 check("torneo creado", bool(tid), f"id={tid}")
 check("puntos por victoria configurables", tournament.get("points_win") == 2)
 check("desempates configurables", tournament.get("tiebreakers") == "head_to_head,goal_difference,goals_for")
-check("precios extra guardados", len(tournament.get("extra_prices") or []) == 1)
+check("tarifario guardado", len(tournament.get("fees") or []) == 1)
 
 # --- Sedes ---
 print("\nSedes")
@@ -336,6 +336,105 @@ status, payload = call("GET", f"/admin/payments/summary?tournament_id={tid}&type
 check("el resumen respeta los filtros",
       abs((payload.get("data") or {}).get("pending", 0) - 75.5) < 0.01, str(payload.get("data")))
 
+# --- Tarifario, políticas y permisos ---
+print("\nTarifario y permisos de inscripción")
+
+# Un torneo aparte para no alterar el principal: sin documento hay que pedir
+# permiso, el permiso cuesta 25, y el torneo no admite pago tardío.
+status, payload = call("POST", "/admin/tournaments", {
+    "name": "Smoke Permisos", "type": "league", "status": "ongoing",
+    "start_date": "2026-09-05T00:00:00Z", "currency": "USD",
+    "registration_open": True, "allow_late_payment": False,
+    "policy_missing_document": "requires_approval",
+    "policy_outside_age_range": "blocked",
+    "min_player_age": 18,
+    "fees": [
+        {"code": "uniform", "name": "Uniformes", "amount": 40, "mandatory": True},
+        {"code": "missing_document", "name": "Permiso sin documento", "amount": 25, "mandatory": False},
+    ],
+}, expect=201)
+wid = (payload.get("data") or {}).get("id")
+check("torneo con tarifario creado", bool(wid))
+check("la moneda es del torneo", (payload.get("data") or {}).get("currency") == "USD",
+      str((payload.get("data") or {}).get("currency")))
+fees = {f["code"]: f for f in (payload.get("data") or {}).get("fees") or []}
+check("el tarifario guarda códigos y obligatoriedad",
+      fees.get("uniform", {}).get("mandatory") is True and fees.get("missing_document", {}).get("mandatory") is False,
+      str(sorted(fees)))
+
+status, payload = call("POST", "/admin/teams",
+                       {"name": "Smoke Permisos FC", "manager_id": 1, "tournament_id": wid}, expect=201)
+wteam = (payload.get("data") or {}).get("id")
+
+# Con documento y edad válida no pasa nada especial.
+status, payload = call("POST", f"/admin/teams/{wteam}/players",
+                       {"name": "Con Papeles", "document": "9999888877770",
+                        "birth_date": "1995-01-01T00:00:00Z", "number": 5}, expect=201)
+check("quien cumple las reglas se inscribe directo", (payload.get("data") or {}).get("eligible") is True,
+      str((payload.get("data") or {}).get("eligible")))
+
+# Sin documento: la política dice que hay que pedir permiso, no rechazar.
+status, payload = call("POST", f"/admin/teams/{wteam}/players",
+                       {"name": "Sin Papeles", "number": 9, "reason": "Trae el DPI la próxima semana"})
+check("sin documento queda pendiente de autorización", status == 202, f"status={status}")
+pending_player = (payload.get("data") or {}).get("player_id")
+check("y no puede ser alineado todavía", (payload.get("data") or {}).get("eligible") is False,
+      str((payload.get("data") or {}).get("eligible")))
+check("la plantilla explica por qué", (payload.get("data") or {}).get("waiver_status") == "pending",
+      str((payload.get("data") or {}).get("waiver_status")))
+
+# La edad sí está bloqueada, así que ahí no hay solicitud que valga.
+status, payload = call("POST", f"/admin/teams/{wteam}/players",
+                       {"name": "Muy Joven", "document": "9999888877772",
+                        "birth_date": "2015-01-01T00:00:00Z", "number": 11})
+check("una regla bloqueada rechaza de una vez", status == 409, f"status={status}")
+
+status, payload = call("GET", f"/admin/waivers?tournament_id={wid}&status=pending", expect=200)
+waivers = payload.get("data") or []
+check("la solicitud aparece en la bandeja", len(waivers) == 1, str(len(waivers)))
+waiver = waivers[0] if waivers else {}
+check("la solicitud copia el cargo del tarifario", waiver.get("fee_amount") == 25, str(waiver.get("fee_amount")))
+check("y trae la moneda del torneo", waiver.get("currency") == "USD", str(waiver.get("currency")))
+
+# Aprobar genera el cargo, pero el torneo exige el pago antes de habilitar.
+status, payload = call("POST", f"/admin/waivers/{waiver.get('id')}/approve",
+                       {"notes": "Autorizado por la comisión"}, expect=200)
+check("aprobar genera el cargo", (payload.get("data") or {}).get("payment_id") is not None,
+      str((payload.get("data") or {}).get("payment_id")))
+
+status, payload = call("GET", f"/public/teams/{wteam}/players", expect=200)
+entry = next((e for e in payload.get("data") or [] if e["player_id"] == pending_player), {})
+check("sin pagar sigue sin poder jugar", entry.get("eligible") is False, str(entry.get("eligible")))
+
+payment_id = (call("GET", f"/admin/waivers?tournament_id={wid}")[1].get("data") or [{}])[0].get("payment_id")
+call("PATCH", f"/admin/payments/{payment_id}/status", {"status": "approved"}, expect=200)
+
+status, payload = call("GET", f"/public/teams/{wteam}/players", expect=200)
+entry = next((e for e in payload.get("data") or [] if e["player_id"] == pending_player), {})
+check("al aprobar el pago queda habilitado", entry.get("eligible") is True, str(entry.get("eligible")))
+
+# --- Plantel del club ---
+print("\nPlantel del club")
+status, payload = call("POST", f"/admin/clubs/{club_id}/players",
+                       {"name": "Cantera Uno", "document": "8888777766660", "number": 21,
+                        "position": "midfielder"}, expect=201)
+check("agregar al plantel del club", (payload.get("data") or {}).get("player_id") is not None)
+
+status, payload = call("POST", f"/admin/clubs/{club_id}/players",
+                       {"name": "Cantera Uno", "document": "8888777766660", "number": 22})
+check("no se duplica a la misma persona en el club", status == 409, f"status={status}")
+
+status, payload = call("GET", f"/admin/clubs/{club_id}/players", expect=200)
+pool = payload.get("data") or []
+check("el plantel del club se lista", len(pool) >= 1, str(len(pool)))
+
+# Copiar el plantel a un equipo del club: esto es lo que evita reteclear 50 jugadores.
+status, payload = call("POST", f"/admin/clubs/{club_id}/players/copy/{team_ids[0]}", {}, expect=200)
+copied = payload.get("data") or {}
+check("copiar el plantel al equipo del torneo",
+      copied.get("registered", 0) + copied.get("pending_approval", 0) >= 1, str(copied))
+check("y reporta a quién no pudo copiar", isinstance(copied.get("skipped"), list), str(copied.get("skipped")))
+
 # --- Portal público ---
 print("\nPortal público")
 status, payload = call("GET", f"/public/matches?tournament_id={tid}&status=finished&order=desc&limit=3", expect=200)
@@ -463,6 +562,8 @@ call("DELETE", f"/admin/fields/{field_id}")
 
 # El club se borra al final: su nombre es único, así que dejarlo haría fallar
 # la siguiente corrida.
+call("DELETE", f"/admin/tournaments/{wid}")
+call("DELETE", f"/admin/teams/{wteam}")
 status, _ = call("DELETE", f"/admin/clubs/{club_id}")
 check("borrar club de prueba", status == 200, f"status={status}")
 

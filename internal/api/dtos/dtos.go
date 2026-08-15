@@ -78,13 +78,17 @@ type TournamentRequest struct {
 	YellowSuspensionGames int  `json:"yellow_suspension_games" example:"1"`
 	RedSuspensionGames    int  `json:"red_suspension_games" example:"1"`
 
-	MinPlayersPerTeam         int    `json:"min_players_per_team" example:"7"`
-	MaxPlayersPerTeam         int    `json:"max_players_per_team" example:"25"`
-	UniquePlayerPerTournament bool   `json:"unique_player_per_tournament" example:"true"`
-	RequirePlayerDocument     bool   `json:"require_player_document" example:"false"`
-	MinPlayerAge              int    `json:"min_player_age" example:"16"`
-	MaxPlayerAge              int    `json:"max_player_age" example:"40"`
-	KnockoutTiebreaks         string `json:"knockout_tiebreaks" example:"away_goals,extra_time,penalties"`
+	MinPlayersPerTeam int    `json:"min_players_per_team" example:"7"`
+	MaxPlayersPerTeam int    `json:"max_players_per_team" example:"25"`
+	MinPlayerAge      int    `json:"min_player_age" example:"16"`
+	MaxPlayerAge      int    `json:"max_player_age" example:"40"`
+	KnockoutTiebreaks string `json:"knockout_tiebreaks" example:"away_goals,extra_time,penalties"`
+
+	// Eligibility policies: allowed, requires_approval or blocked.
+	PolicyOtherTeamSameTournament models.EligibilityPolicy `json:"policy_other_team_same_tournament" example:"blocked"`
+	PolicyOtherActiveTournament   models.EligibilityPolicy `json:"policy_other_active_tournament" example:"allowed"`
+	PolicyMissingDocument         models.EligibilityPolicy `json:"policy_missing_document" example:"allowed"`
+	PolicyOutsideAgeRange         models.EligibilityPolicy `json:"policy_outside_age_range" example:"blocked"`
 
 	SchedulingDay        int `json:"scheduling_day" example:"0"`
 	SchedulingStartHour  int `json:"scheduling_start_hour" example:"9"`
@@ -92,17 +96,23 @@ type TournamentRequest struct {
 	SlotIntervalMinutes  int `json:"slot_interval_minutes" example:"120"`
 	DaysBetweenRounds    int `json:"days_between_rounds" example:"7"`
 
-	RegistrationOpen bool                          `json:"registration_open" example:"true"`
-	EnrollmentPrice  float64                       `json:"enrollment_price" example:"150.00"`
-	MaxTeams         int                           `json:"max_teams" example:"16"`
-	AllowLatePayment bool                          `json:"allow_late_payment" example:"true"`
-	PaymentDeadline  *time.Time                    `json:"payment_deadline" example:"2026-05-15T00:00:00Z"`
-	ExtraPrices      []TournamentExtraPriceRequest `json:"extra_prices"`
+	RegistrationOpen bool                   `json:"registration_open" example:"true"`
+	EnrollmentPrice  float64                `json:"enrollment_price" example:"150.00"`
+	MaxTeams         int                    `json:"max_teams" example:"16"`
+	AllowLatePayment bool                   `json:"allow_late_payment" example:"true"`
+	PaymentDeadline  *time.Time             `json:"payment_deadline" example:"2026-05-15T00:00:00Z"`
+	Currency         string                 `json:"currency" example:"GTQ"`
+	Fees             []TournamentFeeRequest `json:"fees"`
 }
 
-type TournamentExtraPriceRequest struct {
-	Name   string  `json:"name" example:"Uniform Fee"`
-	Amount float64 `json:"amount" example:"25.50"`
+// TournamentFeeRequest is one line of the rate card. Code is what links a waiver
+// to what it costs: a fee coded "other_active_tournament" is charged when the
+// organizer authorises that rule.
+type TournamentFeeRequest struct {
+	Code      string  `json:"code" example:"uniform"`
+	Name      string  `json:"name" example:"Uniforme"`
+	Amount    float64 `json:"amount" example:"25.50"`
+	Mandatory bool    `json:"mandatory" example:"true"`
 }
 
 type TournamentResponse struct {
@@ -135,13 +145,16 @@ type TournamentResponse struct {
 	YellowSuspensionGames int  `json:"yellow_suspension_games"`
 	RedSuspensionGames    int  `json:"red_suspension_games"`
 
-	MinPlayersPerTeam         int    `json:"min_players_per_team"`
-	MaxPlayersPerTeam         int    `json:"max_players_per_team"`
-	UniquePlayerPerTournament bool   `json:"unique_player_per_tournament"`
-	RequirePlayerDocument     bool   `json:"require_player_document"`
-	MinPlayerAge              int    `json:"min_player_age"`
-	MaxPlayerAge              int    `json:"max_player_age"`
-	KnockoutTiebreaks         string `json:"knockout_tiebreaks"`
+	MinPlayersPerTeam int    `json:"min_players_per_team"`
+	MaxPlayersPerTeam int    `json:"max_players_per_team"`
+	MinPlayerAge      int    `json:"min_player_age"`
+	MaxPlayerAge      int    `json:"max_player_age"`
+	KnockoutTiebreaks string `json:"knockout_tiebreaks"`
+
+	PolicyOtherTeamSameTournament models.EligibilityPolicy `json:"policy_other_team_same_tournament"`
+	PolicyOtherActiveTournament   models.EligibilityPolicy `json:"policy_other_active_tournament"`
+	PolicyMissingDocument         models.EligibilityPolicy `json:"policy_missing_document"`
+	PolicyOutsideAgeRange         models.EligibilityPolicy `json:"policy_outside_age_range"`
 
 	SchedulingDay        int `json:"scheduling_day"`
 	SchedulingStartHour  int `json:"scheduling_start_hour"`
@@ -149,21 +162,103 @@ type TournamentResponse struct {
 	SlotIntervalMinutes  int `json:"slot_interval_minutes"`
 	DaysBetweenRounds    int `json:"days_between_rounds"`
 
-	RegistrationOpen bool                           `json:"registration_open"`
-	EnrollmentPrice  float64                        `json:"enrollment_price" example:"150.00"`
-	MaxTeams         int                            `json:"max_teams" example:"16"`
-	AllowLatePayment bool                           `json:"allow_late_payment"`
-	PaymentDeadline  *time.Time                     `json:"payment_deadline"`
-	ExtraPrices      []TournamentExtraPriceResponse `json:"extra_prices"`
+	RegistrationOpen bool                    `json:"registration_open"`
+	EnrollmentPrice  float64                 `json:"enrollment_price" example:"150.00"`
+	MaxTeams         int                     `json:"max_teams" example:"16"`
+	AllowLatePayment bool                    `json:"allow_late_payment"`
+	PaymentDeadline  *time.Time              `json:"payment_deadline"`
+	Currency         string                  `json:"currency" example:"GTQ"`
+	Fees             []TournamentFeeResponse `json:"fees"`
 
 	TeamCount int       `json:"team_count"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type TournamentExtraPriceResponse struct {
-	ID     uint    `json:"id" example:"1"`
-	Name   string  `json:"name" example:"Uniform Fee"`
-	Amount float64 `json:"amount" example:"25.50"`
+type TournamentFeeResponse struct {
+	ID        uint    `json:"id" example:"1"`
+	Code      string  `json:"code" example:"uniform"`
+	Name      string  `json:"name" example:"Uniforme"`
+	Amount    float64 `json:"amount" example:"25.50"`
+	Mandatory bool    `json:"mandatory" example:"true"`
+}
+
+// ClubPlayerRequest adds someone to the club's books. Either name a person who
+// already exists, or supply the details to create them.
+type ClubPlayerRequest struct {
+	PlayerID  uint       `json:"player_id" example:"1"`
+	Name      string     `json:"name" example:"Juan Pérez"`
+	Document  string     `json:"document" example:"1234567890101"`
+	BirthDate *time.Time `json:"birth_date"`
+	Position  string     `json:"position" example:"forward"`
+	Number    int        `json:"number" example:"10"`
+	PhotoURL  string     `json:"photo_url"`
+	Phone     string     `json:"phone"`
+	Active    *bool      `json:"active"`
+}
+
+// ClubPlayerResponse is one person on the club's books.
+type ClubPlayerResponse struct {
+	ID       uint           `json:"id"`
+	ClubID   uint           `json:"club_id"`
+	PlayerID uint           `json:"player_id"`
+	Player   PlayerResponse `json:"player"`
+	Position string         `json:"position" example:"forward"`
+	Number   int            `json:"number" example:"10"`
+	Active   bool           `json:"active"`
+	// RegisteredIn names the tournaments this person is currently entered in, so a
+	// delegate can see at a glance who is already committed elsewhere.
+	RegisteredIn []string `json:"registered_in"`
+}
+
+// CopyPoolRequest enters club players into a tournament squad. An empty list
+// means everyone currently on the club's books.
+type CopyPoolRequest struct {
+	PlayerIDs []uint `json:"player_ids"`
+	// Reason is carried onto any authorisation the entries turn out to need.
+	Reason string `json:"reason" example:"Plantilla de la temporada anterior"`
+}
+
+// CopyPoolResponse reports what the import did. Nobody is skipped silently: a
+// squad list that quietly lost four players is worse than one that explains why.
+type CopyPoolResponse struct {
+	Registered      int            `json:"registered" example:"18"`
+	PendingApproval int            `json:"pending_approval" example:"2"`
+	AlreadyOn       int            `json:"already_on" example:"3"`
+	Skipped         []CopyPoolSkip `json:"skipped"`
+}
+
+type CopyPoolSkip struct {
+	PlayerID   uint   `json:"player_id"`
+	PlayerName string `json:"player_name" example:"Juan Pérez"`
+	Reason     string `json:"reason" example:"Ya está registrado con Deportivo Central Primera"`
+}
+
+// RegistrationWaiverRequest raises an authorisation request, or answers one.
+type RegistrationWaiverRequest struct {
+	Reason string `json:"reason" example:"Es el único portero disponible"`
+	Notes  string `json:"notes" example:"Autorizado por la comisión"`
+}
+
+// RegistrationWaiverResponse is an authorisation request and where it stands.
+type RegistrationWaiverResponse struct {
+	ID             uint                `json:"id"`
+	TournamentID   uint                `json:"tournament_id"`
+	TournamentName string              `json:"tournament_name" example:"Copa Apertura"`
+	TeamID         uint                `json:"team_id"`
+	TeamName       string              `json:"team_name" example:"Deportivo Central Primera"`
+	PlayerID       uint                `json:"player_id"`
+	PlayerName     string              `json:"player_name" example:"Juan Pérez"`
+	Rule           string              `json:"rule" example:"other_active_tournament"`
+	Detail         string              `json:"detail"`
+	Reason         string              `json:"reason"`
+	Status         models.WaiverStatus `json:"status" example:"pending"`
+	FeeAmount      float64             `json:"fee_amount" example:"50.00"`
+	Currency       string              `json:"currency" example:"GTQ"`
+	PaymentID      *uint               `json:"payment_id,omitempty"`
+	PaymentStatus  string              `json:"payment_status,omitempty" example:"pending"`
+	Notes          string              `json:"notes"`
+	ResolvedAt     *time.Time          `json:"resolved_at,omitempty"`
+	CreatedAt      time.Time           `json:"created_at"`
 }
 
 // Club DTOs
@@ -250,6 +345,9 @@ type RosterEntryRequest struct {
 	Number    int    `json:"number" example:"7" validate:"required"`
 	Position  string `json:"position" example:"forward"`
 	IsCaptain bool   `json:"is_captain" example:"false"`
+	// Reason justifies the registration when a squad rule needs an organizer's
+	// authorisation. Ignored when nothing needs authorising.
+	Reason string `json:"reason" example:"Es el único portero disponible"`
 }
 
 type RosterEntryResponse struct {
@@ -264,6 +362,13 @@ type RosterEntryResponse struct {
 	IsCaptain bool           `json:"is_captain"`
 	Active    bool           `json:"active"`
 	Suspended bool           `json:"suspended"`
+	// Eligible is false while an authorisation is pending or its fee unpaid. The
+	// player is on the list but cannot be fielded.
+	Eligible bool `json:"eligible"`
+	// WaiverStatus is set when the entry needed an authorisation, so the squad
+	// screen can explain why someone cannot play yet.
+	WaiverStatus string `json:"waiver_status,omitempty" example:"pending"`
+	WaiverRule   string `json:"waiver_rule,omitempty" example:"other_active_tournament"`
 }
 
 // PaymentSummaryResponse totals a filtered set of payments. It is computed over

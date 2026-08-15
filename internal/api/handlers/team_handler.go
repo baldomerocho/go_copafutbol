@@ -91,7 +91,7 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 	}
 
 	var tournament models.Tournament
-	if err := db.DB.Preload("ExtraPrices").First(&tournament, tournamentID).Error; err != nil {
+	if err := db.DB.Preload("Fees").First(&tournament, tournamentID).Error; err != nil {
 		return c.JSON(http.StatusNotFound, dtos.NewResponse[interface{}](nil, "Tournament not found", nil))
 	}
 
@@ -112,12 +112,15 @@ func (h *TeamHandler) Enroll(c echo.Context) error {
 			return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Enrollment payment not approved or not found", nil))
 		}
 
-		for _, extra := range tournament.ExtraPrices {
-			var extraPayment models.Payment
-			err := db.DB.Where("team_id = ? AND tournament_id = ? AND type = ? AND status = ? AND amount >= ?",
-				team.ID, tournament.ID, models.PaymentTypeExtra, models.PaymentApproved, extra.Amount).First(&extraPayment).Error
+		// Each mandatory rate card line is matched by its code, so two lines that
+		// happen to cost the same are no longer settled by a single payment.
+		for _, fee := range tournament.MandatoryFees() {
+			var paid models.Payment
+			err := db.DB.Where("team_id = ? AND tournament_id = ? AND fee_code = ? AND status = ? AND amount >= ?",
+				team.ID, tournament.ID, fee.Code, models.PaymentApproved, fee.Amount).First(&paid).Error
 			if err != nil {
-				return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Required extra payment for '"+extra.Name+"' not approved or insufficient", nil))
+				return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil,
+					"Required payment for '"+fee.Name+"' not approved or insufficient", nil))
 			}
 		}
 	}
@@ -276,6 +279,7 @@ func (h *TeamHandler) AddPlayer(c echo.Context) error {
 		Number:    req.Number,
 		Position:  req.Position,
 		IsCaptain: req.IsCaptain,
+		Reason:    req.Reason,
 	})
 	if err != nil {
 		if roster.IsRejection(err) {
@@ -284,7 +288,15 @@ func (h *TeamHandler) AddPlayer(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not register the player", nil))
 	}
 
-	return c.JSON(http.StatusCreated, dtos.NewResponse(mappers.ToRosterResponse(entry), "Player registered successfully", nil))
+	response := buildRosterEntry(entry)
+
+	// 202 rather than 201 when the squad rules need an organizer to sign off: the
+	// row exists, but the player cannot be fielded until someone decides.
+	if !entry.Eligible {
+		return c.JSON(http.StatusAccepted, dtos.NewResponse(response,
+			"Player registered, pending authorisation", nil))
+	}
+	return c.JSON(http.StatusCreated, dtos.NewResponse(response, "Player registered successfully", nil))
 }
 
 // UpdatePlayer godoc
@@ -375,6 +387,7 @@ func (h *TeamHandler) GetPlayers(c echo.Context) error {
 
 	response := mappers.ToRosterResponseList(entries)
 	markSuspended(response)
+	markWaivers(uint(teamID), response)
 
 	return c.JSON(http.StatusOK, dtos.NewResponse(response, "Roster fetched successfully", nil))
 }
@@ -419,9 +432,57 @@ func tournamentOf(team models.Team) models.Tournament {
 		return models.Tournament{}
 	}
 
+	// The rate card comes along: a waiver copies its fee from it at the moment the
+	// request is raised.
 	var tournament models.Tournament
-	db.DB.First(&tournament, *team.TournamentID)
+	db.DB.Preload("Fees").First(&tournament, *team.TournamentID)
 	return tournament
+}
+
+// buildRosterEntry maps one entry and attaches the authorisation that is holding
+// it back, if any.
+func buildRosterEntry(entry models.TeamPlayer) dtos.RosterEntryResponse {
+	response := mappers.ToRosterResponse(entry)
+	list := []dtos.RosterEntryResponse{response}
+	markSuspended(list)
+	markWaivers(entry.TeamID, list)
+	return list[0]
+}
+
+// markWaivers explains why a squad member cannot be fielded. Without it an entry
+// with eligible=false is a dead end on screen: the delegate sees a greyed-out row
+// and no reason for it.
+func markWaivers(teamID uint, entries []dtos.RosterEntryResponse) {
+	if len(entries) == 0 {
+		return
+	}
+
+	ids := make([]uint, len(entries))
+	for i, e := range entries {
+		ids[i] = e.PlayerID
+	}
+
+	var waivers []models.RegistrationWaiver
+	db.DB.Where("team_id = ? AND player_id IN ?", teamID, ids).
+		Order("created_at desc").
+		Find(&waivers)
+
+	// Newest first, so the first one seen per player is the current one, and a
+	// pending request always wins over an older resolved one.
+	latest := make(map[uint]models.RegistrationWaiver, len(waivers))
+	for _, w := range waivers {
+		if existing, seen := latest[w.PlayerID]; seen && existing.Status == models.WaiverPending {
+			continue
+		}
+		latest[w.PlayerID] = w
+	}
+
+	for i := range entries {
+		if w, ok := latest[entries[i].PlayerID]; ok {
+			entries[i].WaiverStatus = string(w.Status)
+			entries[i].WaiverRule = w.Rule
+		}
+	}
 }
 
 // markSuspended flags roster entries whose player is serving a sanction, so the

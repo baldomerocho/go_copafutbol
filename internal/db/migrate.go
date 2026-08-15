@@ -1,7 +1,9 @@
 package db
 
 import (
+	"fmt"
 	"log"
+	"strings"
 
 	"github.com/baldomerocho/copafutbol/internal/models"
 )
@@ -15,6 +17,128 @@ func Backfill() {
 	dropLegacyPlayerTeamConstraint()
 	pruneOrphanRosterEntries()
 	softDeleteAwareUniqueIndexes()
+	backfillFees()
+	backfillPolicies()
+	backfillClubPools()
+}
+
+// backfillFees moves the old two-column extra prices onto the rate card, giving
+// each a code derived from its name so payments can be matched to it.
+func backfillFees() {
+	if !DB.Migrator().HasTable("tournament_extra_prices") {
+		return
+	}
+
+	var pending int64
+	DB.Table("tournament_extra_prices").Where("deleted_at IS NULL").Count(&pending)
+	if pending == 0 {
+		return
+	}
+
+	type legacy struct {
+		TournamentID uint
+		Name         string
+		Amount       float64
+	}
+	var rows []legacy
+	DB.Table("tournament_extra_prices").
+		Select("tournament_id, name, amount").
+		Where("deleted_at IS NULL").
+		Scan(&rows)
+
+	for i, row := range rows {
+		code := slugify(row.Name)
+		if code == "" {
+			code = fmt.Sprintf("extra_%d", i+1)
+		}
+		var exists int64
+		DB.Model(&models.TournamentFee{}).
+			Where("tournament_id = ? AND code = ?", row.TournamentID, code).Count(&exists)
+		if exists > 0 {
+			continue
+		}
+		DB.Create(&models.TournamentFee{
+			TournamentID: row.TournamentID,
+			Code:         code,
+			Name:         row.Name,
+			Amount:       row.Amount,
+			Mandatory:    true,
+		})
+	}
+
+	// Read once and never again: the legacy rows stay for reference but must not
+	// be re-imported on the next boot.
+	DB.Exec("UPDATE tournament_extra_prices SET deleted_at = NOW() WHERE deleted_at IS NULL")
+}
+
+// slugify turns a fee name into a stable code.
+func slugify(name string) string {
+	var out []rune
+	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			out = append(out, r)
+		case r == ' ' || r == '-' || r == '_':
+			if len(out) > 0 && out[len(out)-1] != '_' {
+				out = append(out, '_')
+			}
+		}
+	}
+	return strings.Trim(string(out), "_")
+}
+
+// backfillPolicies translates the old yes/no squad rules into the three-state
+// policies. A tournament configured before the change keeps behaving the same.
+func backfillPolicies() {
+	if DB.Migrator().HasColumn(&models.Tournament{}, "unique_player_per_tournament") {
+		DB.Exec(`UPDATE tournaments
+		         SET policy_other_team_same_tournament =
+		             CASE WHEN unique_player_per_tournament THEN 'blocked' ELSE 'allowed' END
+		         WHERE policy_other_team_same_tournament IS NULL OR policy_other_team_same_tournament = ''`)
+	}
+	if DB.Migrator().HasColumn(&models.Tournament{}, "require_player_document") {
+		DB.Exec(`UPDATE tournaments
+		         SET policy_missing_document =
+		             CASE WHEN require_player_document THEN 'blocked' ELSE 'allowed' END
+		         WHERE policy_missing_document IS NULL OR policy_missing_document = ''`)
+	}
+	// Anything still unset takes the rule's own default.
+	DB.Exec("UPDATE tournaments SET policy_other_team_same_tournament = 'blocked' WHERE policy_other_team_same_tournament IS NULL OR policy_other_team_same_tournament = ''")
+	DB.Exec("UPDATE tournaments SET policy_other_active_tournament = 'allowed' WHERE policy_other_active_tournament IS NULL OR policy_other_active_tournament = ''")
+	DB.Exec("UPDATE tournaments SET policy_missing_document = 'allowed' WHERE policy_missing_document IS NULL OR policy_missing_document = ''")
+	DB.Exec("UPDATE tournaments SET policy_outside_age_range = 'blocked' WHERE policy_outside_age_range IS NULL OR policy_outside_age_range = ''")
+	DB.Exec("UPDATE tournaments SET currency = 'GTQ' WHERE currency IS NULL OR currency = ''")
+	// Rows written before the column existed read as false, which would leave every
+	// existing squad member unable to play. Only those with no authorisation
+	// request are freed — anyone actually waiting on one must stay blocked.
+	DB.Exec(`UPDATE team_players tp
+	         SET eligible = true
+	         WHERE (tp.eligible IS NULL OR tp.eligible = false)
+	           AND NOT EXISTS (
+	               SELECT 1 FROM registration_waivers w
+	               WHERE w.team_id = tp.team_id AND w.player_id = tp.player_id
+	                 AND w.deleted_at IS NULL
+	           )`)
+}
+
+// backfillClubPools seeds each club's books from the squads it already fields, so
+// the pool is not empty on the first boot after the change.
+func backfillClubPools() {
+	var existing int64
+	DB.Model(&models.ClubPlayer{}).Count(&existing)
+	if existing > 0 {
+		return
+	}
+
+	// DISTINCT ON keeps one row per person per club, preferring the lowest shirt
+	// number as the club number.
+	DB.Exec(`INSERT INTO club_players (created_at, updated_at, club_id, player_id, position, number, active)
+	         SELECT DISTINCT ON (teams.club_id, tp.player_id)
+	                NOW(), NOW(), teams.club_id, tp.player_id, tp.position, tp.number, true
+	         FROM team_players tp
+	         JOIN teams ON teams.id = tp.team_id AND teams.deleted_at IS NULL
+	         WHERE tp.deleted_at IS NULL AND teams.club_id IS NOT NULL
+	         ORDER BY teams.club_id, tp.player_id, tp.number ASC`)
 }
 
 // softDeleteAwareUniqueIndexes rebuilds the unique indexes AutoMigrate creates so

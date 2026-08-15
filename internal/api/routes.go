@@ -43,6 +43,8 @@ func RegisterRoutes(e *echo.Echo) {
 	dashboardHandler := &handlers.DashboardHandler{}
 	suspensionHandler := &handlers.SuspensionHandler{}
 	clubHandler := &handlers.ClubHandler{}
+	clubPoolHandler := &handlers.ClubPoolHandler{}
+	waiverHandler := &handlers.WaiverHandler{}
 	playerHandler := &handlers.PlayerHandler{}
 
 	e.GET("/swagger/*", echoSwagger.WrapHandler)
@@ -110,6 +112,20 @@ func RegisterRoutes(e *echo.Echo) {
 	everyone.GET("/clubs/:id", clubHandler.GetByID)
 	everyone.PUT("/clubs/:id", clubHandler.Update)
 	everyone.DELETE("/clubs/:id", clubHandler.Delete)
+
+	// The club's books: the pool a tournament entry is drawn from.
+	everyone.GET("/clubs/:id/players", clubPoolHandler.List)
+	everyone.POST("/clubs/:id/players", clubPoolHandler.Add)
+	everyone.PUT("/clubs/:id/players/:player_id", clubPoolHandler.Update)
+	everyone.DELETE("/clubs/:id/players/:player_id", clubPoolHandler.Remove)
+	// Registered before the :player_id routes so "copy" is not read as an id.
+	everyone.POST("/clubs/:id/players/copy/:team_id", clubPoolHandler.CopyToTeam)
+
+	// Authorisation requests: a delegate raises them by registering someone the
+	// rules stop; only an organizer resolves them.
+	everyone.GET("/waivers", waiverHandler.List)
+	organizers.POST("/waivers/:id/approve", waiverHandler.Approve)
+	organizers.POST("/waivers/:id/reject", waiverHandler.Reject)
 
 	// --- Players (people, independent of any squad) ---
 	everyone.GET("/players", playerHandler.Search)

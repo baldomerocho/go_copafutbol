@@ -188,10 +188,18 @@ func createTournament() models.Tournament {
 		MaxTeams:         16,
 		AllowLatePayment: false,
 		PaymentDeadline:  &deadline,
-		ExtraPrices: []models.TournamentExtraPrice{
-			{Name: "Juego de uniformes", Amount: 45},
-			{Name: "Arbitraje", Amount: 30},
+		Currency:         "GTQ",
+		Fees: []models.TournamentFee{
+			{Code: "uniform", Name: "Juego de uniformes", Amount: 45, Mandatory: true},
+			{Code: "referee", Name: "Arbitraje", Amount: 30, Mandatory: true},
+			// Charged only when the organizer authorises the rule of the same name.
+			{Code: models.RuleOtherActiveTournament, Name: "Permiso por doble torneo", Amount: 25, Mandatory: false},
+			{Code: models.RuleMissingDocument, Name: "Permiso sin documento", Amount: 15, Mandatory: false},
 		},
+		PolicyOtherTeamSameTournament: models.PolicyBlocked,
+		PolicyOtherActiveTournament:   models.PolicyRequiresApproval,
+		PolicyMissingDocument:         models.PolicyRequiresApproval,
+		PolicyOutsideAgeRange:         models.PolicyBlocked,
 	}
 
 	db.DB.Create(&tournament)
@@ -254,6 +262,7 @@ func createTeams(tournament models.Tournament, rng *rand.Rand) []models.Team {
 				Position:  player.Position,
 				IsCaptain: i == 0,
 				Active:    true,
+				Eligible:  true,
 			}
 			entries[i].Player = player
 		}
@@ -545,7 +554,7 @@ func createPayments(tournament models.Tournament, teams []models.Team, rng *rand
 		if status != models.PaymentApproved {
 			continue
 		}
-		for _, extra := range tournament.ExtraPrices {
+		for _, extra := range tournament.MandatoryFees() {
 			payments = append(payments, models.Payment{
 				ManagerID:    team.ManagerID,
 				TeamID:       team.ID,

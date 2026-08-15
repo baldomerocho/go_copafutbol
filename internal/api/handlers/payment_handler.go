@@ -255,6 +255,12 @@ func (h *PaymentHandler) UpdateStatus(c echo.Context) error {
 		db.DB.Model(&models.MatchEvent{}).Where("id = ?", payment.MatchEventID).Update("is_paid", true)
 	}
 
+	// Paying for an authorisation is what frees the player in a tournament that
+	// demands the money up front.
+	if payment.Type == models.PaymentTypeWaiver && payment.Status == models.PaymentApproved {
+		releaseWaiverPlayer(payment.ID)
+	}
+
 	return c.JSON(http.StatusOK, dtos.NewResponse(mappers.ToPaymentResponse(payment), "Payment status updated successfully", nil))
 }
 

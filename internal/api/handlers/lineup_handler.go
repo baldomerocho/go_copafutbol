@@ -46,6 +46,24 @@ func lineupError(c echo.Context, err error) error {
 	return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Unexpected error", nil))
 }
 
+// unauthorisedNames returns the listed players whose squad entry is not eligible —
+// an authorisation still pending, or approved but unpaid where the tournament
+// demands the money first.
+func unauthorisedNames(teamID uint, playerIDs []uint) []string {
+	if len(playerIDs) == 0 {
+		return nil
+	}
+
+	var names []string
+	db.DB.Model(&models.TeamPlayer{}).
+		Select("players.name").
+		Joins("JOIN players ON players.id = team_players.player_id").
+		Where("team_players.team_id = ? AND team_players.player_id IN ? AND team_players.eligible = ?",
+			teamID, playerIDs, false).
+		Pluck("players.name", &names)
+	return names
+}
+
 // activeSuspensionPlayerIDs returns which of the given players are currently
 // serving a sanction in this tournament.
 func activeSuspensionPlayerIDs(tournamentID uint, playerIDs []uint) map[uint]bool {
@@ -128,6 +146,13 @@ func (h *LineupHandler) SetLineup(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, dtos.NewResponse[interface{}](nil, "The lineup includes players that do not belong to this team", nil))
 	}
 
+	// A player waiting on an organizer's authorisation is on the squad list but
+	// cannot take the field, so the lineup is where that has to be caught.
+	if names := unauthorisedNames(team.ID, playerIDs); len(names) > 0 {
+		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil,
+			"These players are pending authorisation and cannot be listed: "+joinNames(names), nil))
+	}
+
 	suspended := activeSuspensionPlayerIDs(match.TournamentID, playerIDs)
 	if len(suspended) > 0 {
 		var names []string
@@ -196,6 +221,11 @@ func (h *LineupHandler) SetPosition(c echo.Context) error {
 
 	if activeSuspensionPlayerIDs(match.TournamentID, []uint{req.PlayerID})[req.PlayerID] {
 		return c.JSON(http.StatusForbidden, dtos.NewResponse[interface{}](nil, "Player is currently suspended", nil))
+	}
+
+	if len(unauthorisedNames(team.ID, []uint{req.PlayerID})) > 0 {
+		return c.JSON(http.StatusForbidden,
+			dtos.NewResponse[interface{}](nil, "Player is pending authorisation and cannot be listed", nil))
 	}
 
 	var lineup models.MatchLineup
