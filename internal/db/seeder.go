@@ -36,7 +36,7 @@ func seedAppSettings() {
 		Metadata: `{
 			"platform_name": "Copa Fútbol",
 			"logo_url": "",
-			"currency_symbol": "$",
+			"currency_symbol": "Q",
 			"primary_color": "#1d6a47",
 			"contact_email": "",
 			"contact_phone": ""

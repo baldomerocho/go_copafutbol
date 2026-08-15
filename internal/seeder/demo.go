@@ -27,21 +27,40 @@ type teamRoster struct {
 	players []string
 }
 
+// The demo is built for a Guatemalan league, so the clubs, the people and the
+// venues are the ones a local organizer recognises on sight. Familiar data is
+// read as a working system; generic data is read as a mock-up.
 var demoRosters = []teamRoster{
-	{"Deportivo Central", "Carlos Méndez", []string{"Luis Ortega", "Andrés Rivas", "Marco Peña", "Diego Salas", "Iván Cortez", "Pablo Quiroga", "Hugo Barrios", "Nico Ferrer", "Tomás Aguirre", "Bruno Vega", "Emilio Sandoval"}},
-	{"Atlético Norte", "Rosa Villalobos", []string{"Sergio Lima", "Adrián Cano", "Óscar Prieto", "Rubén Nieto", "Fabio Duarte", "Julián Mora", "Gonzalo Reyes", "Kevin Alfaro", "Mateo Ibarra", "Simón Escobar", "Lucas Pinto"}},
-	{"Unión Portuaria", "Miguel Arana", []string{"Damián Rojas", "Ariel Bustos", "Felipe Navas", "Cristian Soto", "Ramiro Paz", "Leandro Gil", "Joaquín Cabrera", "Álvaro Mena", "Renato Silva", "Ismael Fuentes", "Teo Miranda"}},
-	{"Real Cordillera", "Patricia Solís", []string{"Enzo Palacios", "Facundo León", "Gael Herrera", "Santiago Ruiz", "Benjamín Toro", "Matías Campos", "Rodrigo Vera", "Elías Cordero", "Ignacio Bravo", "Vicente Alarcón", "Dante Ojeda"}},
-	{"Club Recoleta", "Jorge Fuentes", []string{"Axel Domínguez", "Cristóbal Reyes", "Emiliano Guzmán", "Franco Lagos", "Gabriel Muñoz", "Hernán Cáceres", "Iker Valdés", "Jonás Pérez", "Karim Andrade", "Luciano Cruz", "Manuel Tapia"}},
-	{"Sporting Del Valle", "Lucía Ramírez", []string{"Nahuel Ponce", "Omar Riquelme", "Pedro Zamora", "Quique Farías", "Raúl Espinoza", "Sebastián Ríos", "Tadeo Molina", "Ulises Carrasco", "Víctor Aros", "Walter Godoy", "Ximeno Luna"}},
-	{"Estudiantes FC", "Andrés Cabrera", []string{"Yago Serrano", "Zacarías Mora", "Alan Beltrán", "Borja Castillo", "César Maldonado", "Darío Fuenzalida", "Efraín Salgado", "Fermín Otero", "Gustavo Rueda", "Héctor Palma", "Isaac Bermúdez"}},
-	{"Lanceros Unidos", "Silvia Contreras", []string{"Jairo Céspedes", "Kaleb Montes", "Lautaro Vidal", "Milton Aravena", "Néstor Cifuentes", "Otoniel Vargas", "Pascual Ledesma", "Quintín Ávila", "Rolando Meza", "Saúl Trujillo", "Tobías Navarro"}},
+	{"Comunicaciones", "Byron Estuardo Girón", []string{
+		"Amílcar Xicará", "Selvin Chocoj", "Wílmer Tzoc", "Estuardo Caal", "Otoniel Batz",
+		"Rigoberto Pop", "Elder Xol", "Marvin Sicán", "Efraín Quiej", "Aroldo Ajanel", "Filiberto Puac"}},
+	{"Municipal", "Marvin Aroldo Sagastume", []string{
+		"Domingo Chalí", "Nicolás Yol", "Gregorio Súchite", "Santiago Cuc", "Baldomero Us",
+		"Eulalio Ixcoy", "Feliciano Cuxil", "Anastasio Mó", "Bernardino Coc", "Crisanto Chub", "Doroteo Tzul"}},
+	{"Xelajú MC", "Edgar Amílcar Monzón", []string{
+		"Wilson Barrientos", "Yefri Villagrán", "Kevin Orellana", "Brayan Recinos", "Elmer Ovalle",
+		"Denilson Mejía", "Jonathan Escobar", "Alexander Aguilar", "Gerson Cabrera", "Jefferson Estrada", "Óscar Chávez"}},
+	{"Antigua GFC", "Silvia Marisol Ixchop", []string{
+		"Braulio Morales", "Cándido López", "Eleazar García", "Fidencio Pérez", "Genaro Hernández",
+		"Heriberto González", "Ignacio Ramírez", "Jacinto Castillo", "Leonel De León", "Mauricio Chacón", "Norberto Girón"}},
+	{"Cobán Imperial", "Rosa Elena Caal", []string{
+		"Pablo Ical", "Quirino Choc", "Ramiro Maquín", "Saúl Bol", "Tomás Cucul",
+		"Ubaldo Tut", "Valerio Che", "Wenceslao Rax", "Ximeno Cac", "Yovani Teni", "Zoilo Macz"}},
+	{"Deportivo Malacateco", "Juan Carlos Velásquez", []string{
+		"Abelardo Fuentes", "Benedicto Ramos", "Ceferino Álvarez", "Dagoberto Ruano", "Everardo Solís",
+		"Fabián Guzmán", "Gilberto Marroquín", "Hermelindo Paz", "Isidro Zamora", "Joaquín Herrera", "Lisandro Mazariegos"}},
+	{"Deportivo Guastatoya", "Patricia Elizabeth Alvarado", []string{
+		"Melvin Sandoval", "Nery Contreras", "Obdulio Salguero", "Prudencio Aceituno", "Raúl Interiano",
+		"Sergio Cordón", "Timoteo Agustín", "Ulises Portillo", "Vinicio Franco", "Walfre Argueta", "Yeison Palencia"}},
+	{"Deportivo Mixco", "Mario Rolando Ochoa", []string{
+		"Aníbal Suchité", "Bayron Chinchilla", "Cornelio Tobar", "Delfino Ramírez", "Emiliano Batres",
+		"Faustino Colindres", "Gumercindo Lima", "Higinio Reyes", "Ismael Barrios", "Jeremías Coyoy", "Klever Guarcax"}},
 }
 
 var demoFields = []models.Field{
-	{Name: "Estadio Municipal", Location: "Centro", Capacity: 1200},
-	{Name: "Cancha Norte", Location: "Sector Norte", Capacity: 400},
-	{Name: "Complejo Sur", Location: "Sector Sur", Capacity: 600},
+	{Name: "Cancha La Pedrera", Location: "Zona 6, Ciudad de Guatemala", Capacity: 1200},
+	{Name: "Complejo Erick Barrondo", Location: "Zona 5, Ciudad de Guatemala", Capacity: 600},
+	{Name: "Campo El Trébol", Location: "Mixco", Capacity: 400},
 }
 
 // RunDemo seeds the example championship when SEED_DEMO is enabled.
@@ -150,10 +169,10 @@ func createTournament() models.Tournament {
 	deadline := start.AddDate(0, 0, -7)
 
 	tournament := models.Tournament{
-		Name:        "Copa Apertura",
+		Name:        "Copa Chapina Apertura",
 		Season:      fmt.Sprintf("%d", time.Now().Year()),
 		Description: "Torneo de fútbol amateur con fase de grupos y eliminación directa.",
-		Location:    "Complejo Deportivo Municipal",
+		Location:    "Ciudad de Guatemala",
 		StartDate:   start,
 		EndDate:     start.AddDate(0, 3, 0),
 		Status:      models.TournamentOngoing,
@@ -186,17 +205,17 @@ func createTournament() models.Tournament {
 		DaysBetweenRounds:    7,
 
 		RegistrationOpen: false,
-		EnrollmentPrice:  150,
+		EnrollmentPrice:  1200,
 		MaxTeams:         16,
 		AllowLatePayment: false,
 		PaymentDeadline:  &deadline,
 		Currency:         "GTQ",
 		Fees: []models.TournamentFee{
-			{Code: "uniform", Name: "Juego de uniformes", Amount: 45, Mandatory: true},
-			{Code: "referee", Name: "Arbitraje", Amount: 30, Mandatory: true},
+			{Code: "uniform", Name: "Juego de uniformes", Amount: 350, Mandatory: true},
+			{Code: "referee", Name: "Arbitraje", Amount: 250, Mandatory: true},
 			// Charged only when the organizer authorises the rule of the same name.
-			{Code: models.RuleOtherActiveTournament, Name: "Permiso por doble torneo", Amount: 25, Mandatory: false},
-			{Code: models.RuleMissingDocument, Name: "Permiso sin documento", Amount: 15, Mandatory: false},
+			{Code: models.RuleOtherActiveTournament, Name: "Permiso por doble torneo", Amount: 150, Mandatory: false},
+			{Code: models.RuleMissingDocument, Name: "Permiso sin documento", Amount: 100, Mandatory: false},
 		},
 		PolicyOtherTeamSameTournament: models.PolicyBlocked,
 		PolicyOtherActiveTournament:   models.PolicyRequiresApproval,
@@ -474,7 +493,7 @@ func buildMatchEvents(tx *gorm.DB, match *models.Match, homeGoals, awayGoals int
 				Type:        models.EventRedCard,
 				Minute:      rng.Intn(90) + 1,
 				Description: "Doble amonestación",
-				FineAmount:  25,
+				FineAmount:  75,
 			})
 		}
 	}
@@ -577,7 +596,7 @@ func createPendingWaiver(tournament models.Tournament, teams []models.Team) {
 
 	// Someone with no document on file: the rule the demo tournament leaves to the
 	// organizer's judgement.
-	player := models.Player{Name: "Iván Requena", Position: "midfielder"}
+	player := models.Player{Name: "Aroldo Chuquiej", Position: "midfielder"}
 	if err := db.DB.Create(&player).Error; err != nil {
 		return
 	}
