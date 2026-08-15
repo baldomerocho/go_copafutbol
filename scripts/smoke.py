@@ -336,6 +336,19 @@ status, payload = call("GET", f"/admin/payments/summary?tournament_id={tid}&type
 check("el resumen respeta los filtros",
       abs((payload.get("data") or {}).get("pending", 0) - 75.5) < 0.01, str(payload.get("data")))
 
+# --- Portal público ---
+print("\nPortal público")
+status, payload = call("GET", f"/public/matches?tournament_id={tid}&status=finished&order=desc&limit=3", expect=200)
+recent = [m["estimated_start_time"] for m in payload.get("data") or []]
+check("los últimos resultados vienen del más reciente", recent == sorted(recent, reverse=True), str(recent))
+
+status, payload = call("GET", f"/public/matches?tournament_id={tid}&status=finished&limit=3", expect=200)
+oldest = [m["estimated_start_time"] for m in payload.get("data") or []]
+check("el calendario sigue en orden de juego", oldest == sorted(oldest), str(oldest))
+
+status, payload = call("GET", f"/public/matches?tournament_id={tid}&status=upcoming", expect=200)
+check("los próximos partidos son públicos", isinstance(payload.get("data"), list))
+
 # --- Fase eliminatoria ---
 print("\nFase eliminatoria")
 status, payload = call("POST", "/admin/tournaments", {

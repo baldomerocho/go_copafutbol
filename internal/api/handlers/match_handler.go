@@ -300,8 +300,15 @@ func (h *MatchHandler) GetAll(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch matches", nil))
 	}
 
+	// Results read newest first, fixtures read next first. Without the switch a
+	// caller asking for the latest results gets the oldest ones.
+	order := "estimated_start_time asc, id asc"
+	if c.QueryParam("order") == "desc" {
+		order = "estimated_start_time desc, id desc"
+	}
+
 	var matches []models.Match
-	if err := query.Order("estimated_start_time asc, id asc").Find(&matches).Error; err != nil {
+	if err := query.Order(order).Find(&matches).Error; err != nil {
 		return c.JSON(http.StatusInternalServerError, dtos.NewResponse[interface{}](nil, "Could not fetch matches", nil))
 	}
 
