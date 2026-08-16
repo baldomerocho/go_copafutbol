@@ -74,6 +74,10 @@ func resetDomain() {
 		"DELETE FROM suspensions",
 		"DELETE FROM payments",
 		"DELETE FROM matches",
+		// Venues are competition setup, not configuration: leaving them behind meant
+		// a reseeded demo kept whatever fields the previous run had left lying
+		// around, and ensureFields() reuses them rather than creating its own.
+		"DELETE FROM fields",
 		"DELETE FROM tournament_groups",
 		"DELETE FROM tournament_extra_prices",
 		"DELETE FROM tournament_fees",

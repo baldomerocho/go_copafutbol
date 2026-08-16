@@ -543,6 +543,47 @@ rounds = payload.get("data") or []
 check("bracket ordenado por ronda", [r["stage"] for r in rounds] == ["semi-final", "third-place", "final"],
       str([r["stage"] for r in rounds]))
 
+# --- Campeón ---
+print("\nCampeón")
+
+# Hasta aquí la final está generada pero sin jugar, que es justo cuando no debe
+# haber campeón.
+status, payload = call("GET", f"/public/tournaments/{cup_id}", expect=200)
+check("una final sin jugar no da campeón", (payload.get("data") or {}).get("podium") is None,
+      str((payload.get("data") or {}).get("podium")))
+
+final = next(m for m in final_round if m["stage"] == "final")
+third = next(m for m in final_round if m["stage"] == "third-place")
+finish(final["id"], 2, 1)
+finish(third["id"], 0, 3)
+expected_champion = final["home_team_id"]
+expected_third = third["away_team_id"]
+
+status, payload = call("GET", f"/public/tournaments/{cup_id}", expect=200)
+podium = (payload.get("data") or {}).get("podium")
+check("la copa nombra a su campeón", podium is not None and podium.get("champion_id") == expected_champion,
+      str(podium))
+check("y al subcampeón", podium is not None and podium.get("runner_up_id") == final["away_team_id"],
+      str(podium.get("runner_up_name") if podium else None))
+check("el tercer lugar sale de su propio partido",
+      podium is not None and podium.get("third_id") == expected_third,
+      str(podium.get("third_name") if podium else None))
+
+# El torneo de liga sigue con partidos por jugar, así que todavía no hay campeón.
+status, payload = call("GET", f"/public/tournaments/{tid}", expect=200)
+check("un torneo sin terminar no tiene campeón", (payload.get("data") or {}).get("podium") is None,
+      str((payload.get("data") or {}).get("podium")))
+
+# --- Ficha pública de equipo ---
+print("\nFicha de equipo")
+status, payload = call("GET", f"/public/teams/{team_ids[0]}", expect=200)
+team = payload.get("data") or {}
+check("el equipo público nombra su club", team.get("club") is not None, str(team.get("club")))
+check("y su división", team.get("division") == "Primera", str(team.get("division")))
+
+status, payload = call("GET", f"/public/matches?team_id={team_ids[0]}", expect=200)
+check("sus partidos son públicos", isinstance(payload.get("data"), list))
+
 print("\nLimpieza")
 status, _ = call("DELETE", f"/admin/tournaments/{cup_id}", expect=200)
 check("borrar copa en cascada", status == 200)

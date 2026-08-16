@@ -34,9 +34,10 @@ func seedAppSettings() {
 	DB.Create(&models.Setting{
 		Key: "app",
 		Metadata: `{
-			"platform_name": "Copa Fútbol",
+			"platform_name": "Copa Paisanos",
 			"logo_url": "",
-			"currency_symbol": "$",
+			"website_url": "https://paisanos.club",
+			"currency_symbol": "Q",
 			"primary_color": "#1d6a47",
 			"contact_email": "",
 			"contact_phone": ""
